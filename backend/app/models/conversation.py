@@ -92,6 +92,9 @@ class Message(IdMixin, Base):
     client_id: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.clock_timestamp())
 
+    # Tells SQLAlchemy to insert a new conversation before its first message.
+    conversation: Mapped[Conversation] = relationship()
+
 
 class Transcript(IdMixin, Base):
     """Outbox row for one transcript email."""

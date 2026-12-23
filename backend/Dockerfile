@@ -14,4 +14,5 @@ USER app
 CMD ["pytest", "-q", "-n", "4", "--dist", "worksteal", "-p", "no:cacheprovider"]
 
 FROM base AS runtime
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header", \
+     "--ws-per-message-deflate", "false", "--ws-max-size", "65536"]

@@ -47,6 +47,8 @@ async def _frames(connection: Connection, adapter):
     while True:
         try:
             text = await asyncio.wait_for(connection.websocket.receive_text(), IDLE_TIMEOUT)
+        except RuntimeError:  # we closed the socket ourselves
+            return
         except (TimeoutError, KeyError):  # silent for too long, or a binary frame
             connection.close(1008, "idle or unsupported frame")
             return
@@ -96,13 +98,14 @@ async def visitor_socket(websocket: WebSocket):
                 return
 
         connection = VisitorConnection(websocket, claims["exp"], conversation.id)
-        # Register before reading history: anything sent in between then arrives twice,
-        # which the client ignores, instead of never.
-        hub.add(connection)
+        # "ready" is queued before registering, so it is always the first frame. Registering before
+        # reading history means a message sent in between arrives twice, which the client ignores,
+        # instead of never.
         connection.send("ready", {
             "conversation_id": str(conversation.id), "status": conversation.status,
             "unread": conversation.unread_visitor, "instance": get_settings().instance_name,
         })
+        hub.add(connection)
         await _send_history(connection, conversation.id, auth.after)
         async for frame in _frames(connection, frames.visitor_frame):
             await _on_visitor_frame(connection, conversation, session.visitor.id, frame)
@@ -191,6 +194,7 @@ async def staff_socket(websocket: WebSocket):
                 return
             user, claims = found
             connection = StaffConnection(websocket, claims["exp"], user, await accessible_inbox_ids(db, user))
+        connection.send("ready", {"user_id": connection.user_id, "instance": get_settings().instance_name})
         hub.add(connection)
         # Permissions may have changed between reading them and registering.
         await hub.reload_access(connection.user_id)
@@ -198,7 +202,6 @@ async def staff_socket(websocket: WebSocket):
             await touch_presence({connection.user_id})
         except RedisError:
             pass
-        connection.send("ready", {"user_id": connection.user_id, "instance": get_settings().instance_name})
         async for frame in _frames(connection, frames.staff_frame):
             await _on_staff_frame(connection, frame)
     except WebSocketDisconnect:

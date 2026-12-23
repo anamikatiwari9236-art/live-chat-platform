@@ -15,7 +15,13 @@ _DUMMY_HASH = _hasher.hash("no-such-user")
 
 
 def hash_password(password: str) -> str:
+    """Blocking. Request handlers use hash_password_async."""
     return _hasher.hash(password)
+
+
+async def hash_password_async(password: str) -> str:
+    """Argon2 is deliberately slow, so it runs in a thread and does not block the event loop."""
+    return await asyncio.to_thread(hash_password, password)
 
 
 def _verify(password: str, password_hash: str) -> bool:
@@ -26,7 +32,6 @@ def _verify(password: str, password_hash: str) -> bool:
 
 
 async def verify_password(password: str, password_hash: str | None) -> bool:
-    """Argon2 is deliberately slow, so it runs in a thread and does not block the event loop."""
     ok = await asyncio.to_thread(_verify, password, password_hash or _DUMMY_HASH)
     return ok and password_hash is not None
 

@@ -89,12 +89,16 @@ async def test_one_event_when_a_different_person_replies(api):
 
 async def test_flooding_visitor_is_throttled(api):
     chat = await api.chat(await api.inbox())
+    outcomes = []
     async with api.visitor_socket(chat) as visitor:
-        for i in range(30):
+        for i in range(60):
             await visitor.send("message.send", client_id=str(uuid.uuid4()), body=str(i))
-        errors = [f for f in await visitor.drain(1.5) if f["type"] == "message.error"]
-    assert errors and all(e["data"]["code"] == "rate_limited" for e in errors)
-    assert len(await api.timeline(chat.id)) <= 20 * 2  # at most two windows
+        async with asyncio.timeout(30):  # every message gets an answer
+            while len(outcomes) < 60:
+                outcomes += [f for f in await visitor.drain(0.5) if f["type"] in ("message.ack", "message.error")]
+    refused = [f["data"]["code"] for f in outcomes if f["type"] == "message.error"]
+    assert refused and set(refused) == {"rate_limited"}
+    assert len(await api.timeline(chat.id)) == 60 - len(refused)  # what was refused is not stored
 
 
 async def test_bad_frames_are_refused_without_dropping_the_socket(api):

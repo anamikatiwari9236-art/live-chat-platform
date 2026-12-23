@@ -1,11 +1,14 @@
 """Round-robin assignment and the waiting queue.
 
-Rule: any transaction that changes who owns a conversation calls lock_assignments() first,
-before it locks any row. One order everywhere means no double assignment and no deadlock.
+Rule: any transaction that changes who owns a conversation runs inside assignment_lock(), which
+is taken before any row is locked. One order everywhere means no double assignment and no deadlock.
 """
+import asyncio
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -16,16 +19,36 @@ from app.realtime import events
 from app.services.timeline import add_event
 
 ASSIGNMENT_LOCK = 72_01
-QUEUE_BATCH = 50
+# Small, so that new chats get their turn while a long queue is being worked off.
+QUEUE_BATCH = 10
+
+_local_turn = asyncio.Lock()
 
 
-async def lock_assignments(db: AsyncSession) -> None:
-    """Wait for our turn. PostgreSQL releases the lock when the transaction ends."""
-    await db.execute(select(func.pg_advisory_xact_lock(ASSIGNMENT_LOCK)))
+@asynccontextmanager
+async def assignment_lock(db: AsyncSession) -> AsyncIterator[None]:
+    """Run the block as one transaction while no other assignment happens on any instance.
+
+    The PostgreSQL lock works across instances. Callers on this instance first line up in memory,
+    so only one of them holds a database connection while waiting; otherwise a burst of new chats
+    would use up the connection pool and stall every other request.
+    """
+    await db.commit()  # only reads so far: hand the connection back while we wait
+    async with _local_turn:
+        await db.execute(select(func.pg_advisory_xact_lock(ASSIGNMENT_LOCK)))
+        try:
+            yield
+        except BaseException:
+            await db.rollback()
+            raise
+        await db.commit()
 
 
-async def pick_agent(db: AsyncSession, inbox_id: uuid.UUID) -> User | None:
-    """The eligible agent who was assigned a chat longest ago. Needs the assignment lock."""
+async def take_next_agent(db: AsyncSession, inbox_id: uuid.UUID) -> User | None:
+    """Pick the eligible agent who was assigned a chat longest ago and move them to the back.
+
+    One statement, to keep the time under the assignment lock short.
+    """
     open_chats = (
         select(func.count())
         .where(Conversation.assignee_id == User.id, Conversation.status == "open")
@@ -36,8 +59,8 @@ async def pick_agent(db: AsyncSession, inbox_id: uuid.UUID) -> User | None:
         User.all_inboxes,
         exists().where(InboxAgent.user_id == User.id, InboxAgent.inbox_id == inbox_id),
     )
-    return await db.scalar(
-        select(User)
+    longest_waiting = (
+        select(User.id)
         .where(
             User.role == "agent",
             User.is_active,
@@ -47,20 +70,28 @@ async def pick_agent(db: AsyncSession, inbox_id: uuid.UUID) -> User | None:
         )
         .order_by(User.last_assigned_no, User.created_at, User.id)
         .limit(1)
-        .execution_options(populate_existing=True)
+        .scalar_subquery()
+    )
+    return await db.scalar(
+        update(User)
+        .where(User.id == longest_waiting)
+        .values(last_assigned_no=assignment_seq.next_value())
+        .returning(User)
+        .execution_options(synchronize_session=False, populate_existing=True)
     )
 
 
 async def assign_next(db: AsyncSession, conversation: Conversation) -> Message | None:
     """Assign to the next agent, or leave the conversation queued. Needs the assignment lock."""
-    agent = await pick_agent(db, conversation.inbox_id)
+    agent = await take_next_agent(db, conversation.inbox_id)
     if agent is None:
         return None
-    agent.last_assigned_no = await db.scalar(select(assignment_seq.next_value()))
     conversation.assignee = agent
-    event = add_event(db, conversation, "assigned", f"Assigned to {agent.name} automatically")
-    await db.flush()
-    return event
+    return add_event(db, conversation, "assigned", f"Assigned to {agent.name} automatically")
+
+
+def _is_waiting():
+    return (Conversation.status == "open", Conversation.assignee_id.is_(None), Inbox.auto_assign)
 
 
 async def _assign_batch(db: AsyncSession) -> list[tuple[Conversation, Message]]:
@@ -71,9 +102,7 @@ async def _assign_batch(db: AsyncSession) -> list[tuple[Conversation, Message]]:
             select(Conversation)
             .join(Inbox)
             .where(
-                Conversation.status == "open",
-                Conversation.assignee_id.is_(None),
-                Inbox.auto_assign,
+                *_is_waiting(),
                 Conversation.inbox_id.not_in(inboxes_without_agents),
             )
             .order_by(Conversation.created_at)
@@ -88,6 +117,7 @@ async def _assign_batch(db: AsyncSession) -> list[tuple[Conversation, Message]]:
         if event is None:
             inboxes_without_agents.add(conversation.inbox_id)
         else:
+            await db.flush()
             assigned.append((conversation, event))
     return assigned
 
@@ -97,15 +127,18 @@ async def process_queue() -> None:
 
     Called after anything that may free capacity, and by a periodic sweep as a safety net.
     """
-    while True:
-        async with SessionLocal() as db, db.begin():
-            await lock_assignments(db)
-            assigned = await _assign_batch(db)
-        for conversation, event in assigned:
-            await events.conversation_updated(conversation)
-            await events.message_created(conversation, event)
-        if len(assigned) < QUEUE_BATCH:
-            return
+    async with SessionLocal() as db:
+        while True:
+            # Usually nobody is waiting, and then there is no need to queue for the lock.
+            if not await db.scalar(select(exists(select(Conversation.id).join(Inbox).where(*_is_waiting())))):
+                return
+            async with assignment_lock(db):
+                assigned = await _assign_batch(db)
+            for conversation, event in assigned:
+                await events.conversation_updated(conversation)
+                await events.message_created(conversation, event)
+            if len(assigned) < QUEUE_BATCH:
+                return
 
 
 async def release_conversations(
