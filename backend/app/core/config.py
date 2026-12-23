@@ -1,0 +1,60 @@
+"""Application settings. Every value can be set through an environment variable."""
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings
+
+SECRETS_DIR = Path("/run/app-secrets")
+
+
+class Settings(BaseSettings):
+    database_url: str = "postgresql+psycopg://livechat:livechat@postgres:5432/livechat"
+    redis_url: str = "redis://redis:6379/0"
+    event_channel: str = "livechat:events"
+    celery_broker_url: str = "redis://redis:6379/1"
+    db_pool_size: int = 15
+    instance_name: str = "backend"
+
+    # Left empty, these are generated once by app.bootstrap and kept in a Docker volume.
+    jwt_secret: str = ""
+    visitor_token_secret: str = ""
+    access_token_minutes: int = 480
+    visitor_token_days: int = 30
+
+    admin_email: str = "admin@example.com"
+    admin_password: str = "ChangeMe-Admin-1"
+    admin_name: str = "Admin"
+
+    public_api_url: str = "http://localhost:8088"
+    public_widget_url: str = "http://localhost:8088"
+    demo_widget_key: str = "demo-widget-key"
+    demo_origins: str = "http://localhost:8092,http://127.0.0.1:8092"
+
+    default_max_open_chats: int = 500
+    max_message_length: int = 4000
+    agent_offline_after_seconds: int = 60
+
+    login_per_minute_per_ip: int = 100
+    login_max_failures: int = 5
+    login_lock_seconds: int = 300
+    sessions_per_minute_per_ip: int = 1500
+    messages_per_10s_per_visitor: int = 20
+
+    smtp_host: str = "mailpit"
+    smtp_port: int = 1025
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "support@example.com"
+    transcript_max_attempts: int = 6
+
+
+@lru_cache
+def get_settings() -> Settings:
+    settings = Settings()
+    for name in ("jwt_secret", "visitor_token_secret"):
+        if not getattr(settings, name):
+            path = SECRETS_DIR / name
+            if not path.exists():
+                raise RuntimeError(f"{name.upper()} is not set and {path} does not exist")
+            setattr(settings, name, path.read_text().strip())
+    return settings

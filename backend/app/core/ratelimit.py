@@ -1,0 +1,66 @@
+"""Fixed-window rate limits and login lockout, both stored in Redis."""
+import hashlib
+import logging
+
+from fastapi import HTTPException
+from redis.exceptions import RedisError
+
+from app.core.config import get_settings
+from app.core.redis import redis
+
+log = logging.getLogger(__name__)
+
+
+async def _increment(key: str, window: int) -> int:
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.incr(key)
+        pipe.expire(key, window, nx=True)
+        count, _ = await pipe.execute()
+    return count
+
+
+async def allow(name: str, who: str, limit: int, window: int) -> bool:
+    """Return False once `who` exceeds `limit` calls in `window` seconds."""
+    try:
+        return await _increment(f"rl:{name}:{who}", window) <= limit
+    except RedisError:
+        log.warning("Redis unavailable, rate limit %s not enforced", name)
+        return True
+
+
+async def enforce(name: str, who: str, limit: int, window: int) -> None:
+    if not await allow(name, who, limit, window):
+        raise HTTPException(429, "Too many requests, please slow down", {"Retry-After": str(window)})
+
+
+def _failure_keys(email: str, ip: str) -> dict[str, int]:
+    """Key -> failures allowed. The second key catches guessing spread over many IPs."""
+    digest = hashlib.sha256(email.encode()).hexdigest()[:32]
+    limit = get_settings().login_max_failures
+    return {f"login:fail:{digest}:{ip}": limit, f"login:fail:{digest}": limit * 10}
+
+
+async def check_login_lock(email: str, ip: str) -> None:
+    keys = _failure_keys(email, ip)
+    try:
+        counts = await redis.mget(list(keys))
+    except RedisError:
+        return
+    if any(int(count or 0) >= limit for count, limit in zip(counts, keys.values())):
+        wait = get_settings().login_lock_seconds
+        raise HTTPException(429, "Too many failed logins, try again later", {"Retry-After": str(wait)})
+
+
+async def record_login_failure(email: str, ip: str) -> None:
+    try:
+        for key in _failure_keys(email, ip):
+            await _increment(key, get_settings().login_lock_seconds)
+    except RedisError:
+        pass
+
+
+async def clear_login_failures(email: str, ip: str) -> None:
+    try:
+        await redis.delete(next(iter(_failure_keys(email, ip))))
+    except RedisError:
+        pass
