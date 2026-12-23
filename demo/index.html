@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acme Plants (demo website)</title>
+  <!-- The snippet exactly as the dashboard shows it -->
+  <script src="http://localhost:8088/widget.js" data-widget-key="demo-widget-key" data-api-url="http://localhost:8088" async></script>
+  <style>
+    body { font: 17px/1.6 Georgia, serif; max-width: 640px; margin: 60px auto; padding: 0 20px; color: #234; }
+    code { background: #eef; padding: 2px 5px; }
+  </style>
+</head>
+<body>
+  <h1>Acme Plants</h1>
+  <p>A plain HTML page with no framework. The chat button in the corner comes from one script tag in the page head.</p>
+  <p>This page is served on two ports. On <code>8092</code> the widget works. On <code>8093</code> the server refuses it, because that origin is not on the inbox's allowlist.</p>
+</body>
+</html>

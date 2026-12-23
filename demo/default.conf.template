@@ -1,0 +1,9 @@
+server {
+    listen 80;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    # Point the snippet at another host when PUBLIC_URL is changed.
+    sub_filter 'http://localhost:8088' '${PUBLIC_URL}';
+    sub_filter_once off;
+    add_header Cache-Control no-store;
+}
