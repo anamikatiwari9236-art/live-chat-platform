@@ -56,7 +56,7 @@ function Layout({ user, setUser }) {
         <span className="spacer" />
         {error && <span className="error">{error}</span>}
         <label className="inline">
-          Status
+          My status
           <select className={user.availability} value={user.availability} onChange={(e) => setAvailability(e.target.value)}>
             <option value="online">Online</option>
             <option value="busy">Busy</option>
