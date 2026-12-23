@@ -1,28 +1,38 @@
-import { useEffect, useState } from 'react';
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
-import { api, getToken, setToken } from './api.js';
-import { Avatar, Brand, Icon, Loading, ToastProvider } from './components/ui.jsx';
-import { capital } from './format.js';
+import { useEffect, useRef, useState } from 'react';
+import { matchPath, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { api, getToken, setToken, signedOut } from './api.js';
+import { Menu, ToastProvider, useToast } from './components/overlays.jsx';
+import { Avatar, Brand, Icon, Loading, Unread } from './components/ui.jsx';
 import Agents from './pages/Agents.jsx';
 import Conversations from './pages/Conversations.jsx';
 import Inboxes from './pages/Inboxes.jsx';
 import Login from './pages/Login.jsx';
 import Overview from './pages/Overview.jsx';
 import { SocketProvider, useSocket } from './socket.jsx';
+import useMyUnread from './useMyUnread.js';
+
+const PAGES = [
+  { path: '/overview', label: 'Overview', icon: 'home', admin: true },
+  { path: '/conversations', label: 'Conversations', short: 'Chats', icon: 'chat' },
+  { path: '/inboxes', label: 'Inboxes', icon: 'inbox', admin: true },
+  { path: '/agents', label: 'Agents', icon: 'people', admin: true },
+];
+const STATUSES = { online: 'Online', busy: 'Busy', offline: 'Offline' };
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(getToken()));
+  const [notice, setNotice] = useState(''); // why the person is back at the sign-in page
 
   useEffect(() => {
-    const signOut = () => { setToken(null); setUser(null); };
+    const signOut = (event) => { setToken(null); setUser(null); setNotice(event.detail); };
     window.addEventListener('signed-out', signOut);
     if (getToken()) api('GET', '/me').then(setUser, () => {}).finally(() => setLoading(false));
     return () => window.removeEventListener('signed-out', signOut);
   }, []);
 
   if (loading) return <Loading />;
-  if (!user) return <Login onLogin={(result) => { setToken(result.access_token); setUser(result.user); }} />;
+  if (!user) return <Login notice={notice} onLogin={(result) => { setToken(result.access_token); setUser(result.user); }} />;
   return (
     <SocketProvider>
       <ToastProvider>
@@ -34,19 +44,43 @@ export default function App() {
 
 function Layout({ user, setUser }) {
   const { connected, epoch } = useSocket();
-  const [error, setError] = useState('');
+  const { pathname } = useLocation();
+  const toast = useToast();
   const isAdmin = user.role === 'admin';
+  const pages = PAGES.filter((page) => isAdmin || !page.admin);
+  const { unread, pending } = useMyUnread(user, matchPath('/conversations/:id', pathname)?.params.id);
 
   // The server may change our status or access, for example after a long disconnection.
   useEffect(() => { if (epoch) api('GET', '/me').then(setUser, () => {}); }, [epoch]);
 
+  const title = PAGES.find((page) => pathname.startsWith(page.path))?.label;
+  useEffect(() => {
+    document.title = `${unread ? `(${unread}) ` : ''}${title ? `${title} · ` : ''}Live Chat`;
+  }, [title, unread]);
+
+  // The delay hides the short gap while the page opens or a server restarts.
+  const [late, setLate] = useState(false);
+  const wasLate = useRef(false);
+  useEffect(() => {
+    if (connected) {
+      if (wasLate.current) toast('Connected again. Everything is up to date.');
+      wasLate.current = false;
+      setLate(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => { setLate(true); wasLate.current = true; }, 1500);
+    return () => clearTimeout(timer);
+  }, [connected]);
+
   async function setAvailability(availability) {
-    try { setUser(await api('PUT', '/me/availability', { availability })); setError(''); }
-    catch (e) { setError(e.message); }
+    try {
+      setUser(await api('PUT', '/me/availability', { availability }));
+      toast(availability === 'online' ? 'You are online and can get new chats' : `You are ${availability}. New chats go to others`);
+    } catch (e) { toast(e.message, { error: true }); }
   }
   async function signOut() {
     await api('PUT', '/me/availability', { availability: 'offline' }).catch(() => {});
-    window.dispatchEvent(new Event('signed-out'));
+    signedOut();
   }
 
   return (
@@ -54,39 +88,36 @@ function Layout({ user, setUser }) {
       <header className="sidebar">
         <Brand />
         <nav>
-          {isAdmin && <NavLink to="/overview"><Icon name="home" />Overview</NavLink>}
-          <NavLink to="/conversations"><Icon name="chat" />Conversations</NavLink>
-          {isAdmin && <NavLink to="/inboxes"><Icon name="inbox" />Inboxes</NavLink>}
-          {isAdmin && <NavLink to="/agents"><Icon name="people" />Agents</NavLink>}
+          {pages.map((page) => (
+            <NavLink key={page.path} to={page.path}>
+              <Icon name={page.icon} />
+              <span className="full">{page.label}</span><span className="short">{page.short || page.label}</span>
+              {page.icon === 'chat' && unread > 0 && <Unread count={unread} />}
+            </NavLink>
+          ))}
         </nav>
-        <span className="spacer" />
-        <div className="account">
-          <div className="me">
-            <Avatar name={user.name} />
-            <span><strong>{user.name}</strong><small>{capital(user.role)}</small></span>
-          </div>
-          <div className="my-status">
-            <i className={`dot ${user.availability}`} aria-hidden="true" />
-            <select aria-label="My status" value={user.availability} onChange={(e) => setAvailability(e.target.value)}>
-              <option value="online">Online</option>
-              <option value="busy">Busy</option>
-              <option value="offline">Offline</option>
-            </select>
-          </div>
-          <button className="sign-out" onClick={signOut}><Icon name="exit" />Sign out</button>
-        </div>
+        <Menu label="My account" className="account" items={[
+          ...Object.entries(STATUSES).map(([key, label]) => (
+            { label, dot: key, checked: user.availability === key, onSelect: () => setAvailability(key) }
+          )),
+          { label: 'Sign out', icon: 'exit', onSelect: signOut },
+        ]}>
+          <span className="hidden">My account, {user.availability}</span>
+          <span className="account-picture"><Avatar name={user.name} /><i className={`dot ${user.availability}`} aria-hidden="true" /></span>
+          <span className="account-text"><strong>{user.name}</strong><small>{STATUSES[user.availability]}</small></span>
+          <Icon name="chevron" size={18} />
+        </Menu>
       </header>
       <div className="content">
-        {!connected && <div className="banner late" role="status">Connecting to live updates…</div>}
-        {error && <div className="banner error" role="alert">{error}</div>}
+        {late && <div className="banner" role="status">Connection lost. Reconnecting… What you see may be out of date.</div>}
         {!isAdmin && user.availability !== 'online' && (
           <div className="banner">
             <span>You are {user.availability}, so new chats are not assigned to you.</span>
-            <button className="tonal" onClick={() => setAvailability('online')}>Go online</button>
+            <button className="primary" onClick={() => setAvailability('online')}>Go online</button>
           </div>
         )}
         <Routes>
-          <Route path="/conversations/:id?" element={<Conversations user={user} />} />
+          <Route path="/conversations/:id?" element={<Conversations user={user} pendingUnread={pending} />} />
           {isAdmin && <Route path="/overview" element={<Overview user={user} />} />}
           {isAdmin && <Route path="/inboxes/:id?" element={<Inboxes />} />}
           {isAdmin && <Route path="/agents" element={<Agents me={user} />} />}

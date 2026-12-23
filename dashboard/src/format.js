@@ -29,3 +29,9 @@ export function browserName(userAgent) {
 }
 
 export const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// The same rule as in widget.js: dark text on light theme colours.
+export function textColorFor(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#10201f' : '#ffffff';
+}

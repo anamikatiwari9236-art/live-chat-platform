@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { getToken } from './api.js';
+import { getToken, signedOut } from './api.js';
 
 const SocketContext = createContext(null);
 
@@ -36,7 +36,7 @@ export function SocketProvider({ children }) {
         ws.close();
         setConnected(false);
         if (stopped) return;
-        if (event?.code === 4401) return window.dispatchEvent(new Event('signed-out'));
+        if (event?.code === 4401) return signedOut('Your session has ended. Please sign in again.');
         const delay = Math.min(500 * 2 ** retries++, 10000);
         retryTimer = setTimeout(connect, delay / 2 + Math.random() * (delay / 2));
       }
@@ -52,8 +52,12 @@ export function SocketProvider({ children }) {
       };
     }
 
+    // Back on the network: try now instead of waiting for the delay.
+    function online() { clearTimeout(retryTimer); if (socket.current.readyState > WebSocket.OPEN) connect(); }
+
     connect();
-    return () => { stopped = true; clearTimeout(retryTimer); socket.current?.close(); };
+    window.addEventListener('online', online);
+    return () => { stopped = true; clearTimeout(retryTimer); window.removeEventListener('online', online); socket.current?.close(); };
   }, []);
 
   const value = useMemo(() => ({

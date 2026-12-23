@@ -1,10 +1,5 @@
+import { textColorFor } from '../format.js';
 import { Avatar, Icon } from './ui.jsx';
-
-// The same rule as in widget.js: dark text on light theme colours.
-function textColorFor(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#10201f' : '#ffffff';
-}
 
 /* A picture of the widget with the values being edited. It is not interactive. */
 export default function WidgetPreview({ name, greeting, color, form }) {

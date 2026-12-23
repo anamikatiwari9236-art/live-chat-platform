@@ -1,118 +1,133 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import ConversationView from '../components/ConversationView.jsx';
 import Illustration from '../components/Illustration.jsx';
-import { Avatar, Empty, Loading, StatusPill, Tabs } from '../components/ui.jsx';
+import { Select } from '../components/overlays.jsx';
+import { Avatar, Empty, Icon, Loading, StatusPill, Tabs, Unread } from '../components/ui.jsx';
 import { ago } from '../format.js';
+import { usePoll, useReload, useVisible } from '../hooks.js';
 import { useSocket, useSocketEvent } from '../socket.jsx';
 
 const VIEWS = { mine: 'Mine', unassigned: 'Unassigned', all: 'All' };
+const STATUSES = [
+  { value: 'open', label: 'Open' }, { value: 'pending', label: 'Pending' },
+  { value: 'resolved', label: 'Resolved' }, { value: 'any', label: 'Any status' },
+];
+const EMPTY = {
+  mine: ['No chats assigned to you', 'New chats arrive here while you are online.'],
+  unassigned: ['Nobody is waiting', 'Chats appear here when no agent is free.'],
+  all: ['No open chats', 'New chats from your websites appear here.'],
+};
 const PAGE = 50;
 
-export default function Conversations({ user }) {
+export default function Conversations({ user, pendingUnread }) {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { epoch } = useSocket();
-  const [view, setView] = useState(useLocation().state?.view || (user.role === 'admin' ? 'all' : 'mine'));
-  const [inboxId, setInboxId] = useState('');
-  const [status, setStatus] = useState('open');
+  const visible = useVisible();
+  const [params, setParams] = useSearchParams(); // the filters are in the address, so a refresh keeps them
+  const usual = { view: user.role === 'admin' ? 'all' : 'mine', status: 'open', inbox: '' };
+  const view = VIEWS[params.get('view')] ? params.get('view') : usual.view;
+  const status = params.get('status') || usual.status;
+  const inbox = params.get('inbox') || usual.inbox;
   const [limit, setLimit] = useState(PAGE);
   const [inboxes, setInboxes] = useState([]);
-  const [items, setItems] = useState(null);
+  const [result, setResult] = useState(null); // { filters, items }
   const [error, setError] = useState('');
-  const request = useRef(0);
+  const asked = useRef(0);
+  const shown = useRef(0);
 
-  // The list always comes from the server, so filters and permissions cannot drift.
-  const load = useCallback(async () => {
-    const current = ++request.current;
-    const query = new URLSearchParams({ view, limit });
-    if (inboxId) query.set('inbox_id', inboxId);
-    if (status) query.set('status', status);
+  function change(name, value) {
+    const next = new URLSearchParams(params);
+    if (value === usual[name]) next.delete(name); else next.set(name, value);
+    setParams(next, { replace: true });
+    setLimit(PAGE);
+  }
+
+  // The list always comes from the server, so filters, order and unread counts cannot drift.
+  const query = new URLSearchParams({ view, limit });
+  if (inbox) query.set('inbox_id', inbox);
+  if (status !== 'any') query.set('status', status);
+  const filters = `${view} ${inbox} ${status}`;
+  async function load() {
+    const number = ++asked.current;
     try {
-      const result = await api('GET', `/conversations?${query}`);
-      if (current === request.current) { setItems(result); setError(''); }
-    } catch (e) {
-      if (current === request.current) setError(e.message);
-    }
-  }, [view, inboxId, status, limit]);
-
-  useEffect(() => { load(); }, [load, epoch]);
+      const items = await api('GET', `/conversations?${query}`);
+      if (number < shown.current) return; // a newer answer was faster
+      shown.current = number;
+      setResult({ filters, items });
+      setError('');
+    } catch (e) { setError(e.message); }
+  }
+  const reload = useReload(load, 1000);
+  useEffect(() => { load(); }, [query.toString(), epoch]);
   useEffect(() => { api('GET', '/me/inboxes').then(setInboxes, () => {}); }, [epoch]);
-
-  // At most one reload per second, however many events arrive. The slow poll refreshes previews
-  // of chats that belong to someone else, whose messages are not pushed to us.
-  const timer = useRef(null);
-  const loadSoon = () => {
-    timer.current ??= setTimeout(() => { timer.current = null; latestLoad.current(); }, 1000);
-  };
-  const latestLoad = useRef(load);
-  useEffect(() => { latestLoad.current = load; });
-  useEffect(() => {
-    const poll = setInterval(() => latestLoad.current(), 15000);
-    return () => { clearInterval(poll); clearTimeout(timer.current); timer.current = null; };
-  }, []);
   useSocketEvent((type) => {
-    if (type === 'conversation.updated' || type === 'message.created') loadSoon();
+    if (['conversation.updated', 'message.created', 'conversation.read'].includes(type)) reload();
   });
+  // Messages in chats of other people are not pushed to us, so those views ask more often.
+  usePoll(load, view === 'mine' ? 15000 : 5000);
 
-  const change = (setter) => (value) => { setter(value); setLimit(PAGE); };
+  const items = result?.items;
+  const filtered = status !== usual.status || inbox !== usual.inbox;
+  const [emptyTitle, emptyText] = EMPTY[view];
 
   return (
     <main className={id ? 'chats has-chat' : 'chats'}>
       <aside className="list">
         <div className="list-head">
           <h1>Conversations</h1>
-          <Tabs items={VIEWS} value={view} onChange={change(setView)} />
+          <Tabs items={VIEWS} value={view} onChange={(value) => change('view', value)} />
           <div className="filters">
-            <select aria-label="Inbox" value={inboxId} onChange={(e) => change(setInboxId)(e.target.value)}>
-              <option value="">All inboxes</option>
-              {inboxes.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-            </select>
-            <select aria-label="Status" value={status} onChange={(e) => change(setStatus)(e.target.value)}>
-              <option value="">Any status</option>
-              <option value="open">Open</option>
-              <option value="pending">Pending</option>
-              <option value="resolved">Resolved</option>
-            </select>
+            <Select label="Inbox" value={inbox} onChange={(value) => change('inbox', value)}
+              options={[{ value: '', label: 'All inboxes' }, ...inboxes.map((i) => ({ value: i.id, label: i.name }))]} />
+            <Select label="Status" value={status} onChange={(value) => change('status', value)} options={STATUSES} />
           </div>
         </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        {!items && !error && <Loading rows={6} />}
-        {items?.length === 0 && (
-          <Empty icon="chat" title="No conversations here">
-            {view === 'mine' ? 'Chats assigned to you appear here.' : 'New chats from your websites appear here.'}
-          </Empty>
+        {error && <p className="error" role="alert">{error}. <button className="text" onClick={load}>Try again</button></p>}
+        {pendingUnread > 0 && status === 'open' && (
+          <Link className="notice" to="/conversations?view=mine&status=pending">
+            {pendingUnread === 1 ? '1 pending chat has a new message' : `${pendingUnread} pending chats have new messages`}<Icon name="chevron" size={18} />
+          </Link>
         )}
-        <ul>
-          {items?.map((c) => (
-            <li key={c.id}>
-              <button className={c.unread_staff > 0 ? 'chat unread' : 'chat'} aria-current={c.id === id} onClick={() => navigate(`/conversations/${c.id}`)}>
-                <Avatar name={c.visitor_name} />
-                <span className="chat-text">
-                  <span className="chat-line">
-                    <strong>{c.visitor_name}</strong>
-                    <time dateTime={c.last_activity_at}>{ago(c.last_activity_at)}</time>
+        {!items && !error && <Loading rows={6} />}
+        {items?.length === 0 && (filtered
+          ? <Empty icon="search" title="No matching chats"><button className="tonal" onClick={() => { setParams(view === usual.view ? {} : { view }, { replace: true }); }}>Clear filters</button></Empty>
+          : <Empty icon="chat" title={emptyTitle}>{emptyText}</Empty>
+        )}
+        <ul className={result && result.filters !== filters ? 'stale' : undefined} aria-label="Conversations">
+          {items?.map((c) => {
+            const count = c.status === 'resolved' || (visible && c.id === id) ? 0 : c.unread_staff;
+            return (
+              <li key={c.id}>
+                <Link className={count > 0 ? 'chat unread' : 'chat'} aria-current={c.id === id ? 'true' : undefined} to={`/conversations/${c.id}?${params}`}>
+                  <Avatar name={c.visitor_name} />
+                  <span className="chat-text">
+                    <span className="chat-line">
+                      <strong>{c.visitor_name}</strong>
+                      <time dateTime={c.last_activity_at}>{ago(c.last_activity_at)}</time>
+                    </span>
+                    <span className="chat-line">
+                      <span className="preview">{c.last_message_preview || 'No messages yet'}</span>
+                      {count > 0 && <Unread count={count} quiet={c.assignee && c.assignee.id !== user.id} />}
+                    </span>
+                    <span className="chat-line">
+                      <small>{c.inbox.name}{view !== 'mine' && c.assignee && ` · ${c.assignee.id === user.id ? 'You' : c.assignee.name}`}</small>
+                      {c.status !== 'open' && status === 'any' && <StatusPill status={c.status} />}
+                      {!c.assignee && c.status !== 'resolved' && view !== 'unassigned' && <span className="pill coral">Unassigned</span>}
+                    </span>
                   </span>
-                  <span className="chat-line">
-                    <span className="preview">{c.last_message_preview || 'No messages yet'}</span>
-                    {c.unread_staff > 0 && <span className="badge">{c.unread_staff}</span>}
-                  </span>
-                  <span className="chat-line">
-                    <small>{c.inbox.name} · {c.assignee ? c.assignee.name : 'Unassigned'}</small>
-                    {c.status !== 'open' && <StatusPill status={c.status} />}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
         {items?.length === limit && limit < 500 && (
           <button className="text more" onClick={() => setLimit(limit + PAGE)}>Show more</button>
         )}
       </aside>
       {id
-        ? <ConversationView key={id} id={id} user={user} />
+        ? <ConversationView key={id} id={id} user={user} back={`/conversations?${params}`} />
         : (
           <section className="nothing-open">
             <Illustration />

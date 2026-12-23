@@ -7,6 +7,9 @@ export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
 export const setToken = (token) =>
   token ? sessionStorage.setItem(TOKEN_KEY, token) : sessionStorage.removeItem(TOKEN_KEY);
 
+/* Shows the sign-in page. `reason` is empty when the person signed out themselves. */
+export const signedOut = (reason = '') => window.dispatchEvent(new CustomEvent('signed-out', { detail: reason }));
+
 function describe(detail) {
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail)) {
@@ -30,9 +33,9 @@ export async function api(method, path, body) {
   } catch {
     throw new Error('Cannot reach the server');
   }
-  if (response.status === 401 && getToken()) window.dispatchEvent(new Event('signed-out'));
+  if (response.status === 401 && getToken()) signedOut('Your session has ended. Please sign in again.');
   const data = response.status === 204 ? null : await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(describe(data?.detail));
+  if (!response.ok) throw Object.assign(new Error(describe(data?.detail)), { status: response.status });
   return data;
 }
 

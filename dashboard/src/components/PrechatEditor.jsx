@@ -1,25 +1,34 @@
 import { useEffect, useState } from 'react';
 import { api, newId } from '../api.js';
-import { Card, Empty, Icon, IconButton, Loading, Switch, useToast } from './ui.jsx';
+import { useAction } from '../hooks.js';
+import { Select, useToast } from './overlays.jsx';
+import { Card, Empty, Icon, IconButton, Loading, Switch } from './ui.jsx';
 
-const TYPES = { text: 'Text', email: 'Email', phone: 'Phone', dropdown: 'Dropdown', textarea: 'Long text' };
+const TYPES = Object.entries({ text: 'Text', email: 'Email', phone: 'Phone', dropdown: 'Dropdown', textarea: 'Long text' })
+  .map(([value, label]) => ({ value, label }));
 
 /* Edits a local copy of the form and saves it whole. `key` identifies rows that have no id yet.
  * `onChange` reports every edit, for the preview. */
-export default function PrechatEditor({ inboxId, onChange }) {
+export default function PrechatEditor({ inboxId, onChange, onDirty }) {
   const toast = useToast();
+  const [saved, setSaved] = useState(null); // the form as the server has it
   const [enabled, setEnabled] = useState(false);
   const [fields, setFields] = useState(null);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState('');
+  const { busy, error, run } = useAction();
 
   function show(form) {
+    const loaded = form.fields.map((f) => ({ ...f, key: f.id, options: f.options.join('\n') }));
+    setSaved({ enabled: form.enabled, fields: loaded });
     setEnabled(form.enabled);
-    setFields(form.fields.map((f) => ({ ...f, key: f.id, options: f.options.join('\n') })));
+    setFields(loaded);
   }
   useEffect(() => {
-    api('GET', `/inboxes/${inboxId}/prechat-form`).then(show, (e) => setError(e.message));
+    api('GET', `/inboxes/${inboxId}/prechat-form`).then(show, (e) => setFailed(e.message));
   }, [inboxId]);
+  const dirty = Boolean(fields) && JSON.stringify({ enabled, fields }) !== JSON.stringify(saved);
   useEffect(() => { if (fields) onChange({ enabled, fields }); }, [enabled, fields]);
+  useEffect(() => { onDirty(dirty); }, [dirty]);
 
   const edit = (index, change) => setFields(fields.map((f, i) => (i === index ? { ...f, ...change } : f)));
   function move(index, by) {
@@ -28,7 +37,7 @@ export default function PrechatEditor({ inboxId, onChange }) {
     setFields(next);
   }
 
-  async function save(event) {
+  function save(event) {
     event.preventDefault();
     const body = {
       enabled,
@@ -36,26 +45,27 @@ export default function PrechatEditor({ inboxId, onChange }) {
         ...f, options: f.type === 'dropdown' ? options.split('\n').map((o) => o.trim()).filter(Boolean) : [],
       })),
     };
-    try { show(await api('PUT', `/inboxes/${inboxId}/prechat-form`, body)); setError(''); toast('Form saved'); }
-    catch (e) { setError(e.message); }
+    run(async () => {
+      show(await api('PUT', `/inboxes/${inboxId}/prechat-form`, body));
+      toast('Form saved. Visitors see it from now on');
+    });
   }
 
-  if (!fields) return error ? <p className="error" role="alert">{error}</p> : <Loading />;
+  if (!fields) return failed ? <p className="error" role="alert">{failed}</p> : <Loading />;
   return (
     <form className="stack" onSubmit={save}>
-      <Card title="Questions before the chat" note="Changes show in the widget as soon as you save.">
+      <Card title="Questions before the chat" note="Visitors answer these, then the chat starts.">
         <Switch label="Ask visitors to fill in this form first" hint="When off, the first message starts the chat."
           checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        {fields.length === 0 && <Empty icon="edit" title="No fields yet">Add the first question for your visitors.</Empty>}
+        {fields.length === 0 && <Empty icon="edit" title="No questions yet">Add the first question for your visitors.</Empty>}
         {fields.map((f, i) => (
           <fieldset key={f.key} className="form-field">
-            <legend className="hidden">Field {i + 1}</legend>
+            <legend className="hidden">Question {i + 1}</legend>
             <div className="form-field-row">
-              <input aria-label="Label" placeholder="Label" value={f.label} required maxLength={100}
+              <span className="number" aria-hidden="true">{i + 1}</span>
+              <input aria-label="Label" placeholder="Question, for example: Name" value={f.label} required maxLength={100}
                 onChange={(e) => edit(i, { label: e.target.value })} />
-              <select aria-label="Type" value={f.type} onChange={(e) => edit(i, { type: e.target.value })}>
-                {Object.entries(TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              <Select label="Type" value={f.type} options={TYPES} onChange={(type) => edit(i, { type })} />
             </div>
             {f.type === 'dropdown' && (
               <textarea aria-label="Options, one per line" placeholder="Options, one per line" rows={3} required
@@ -72,12 +82,15 @@ export default function PrechatEditor({ inboxId, onChange }) {
         ))}
         <div>
           <button type="button" className="tonal" onClick={() => setFields([...fields, { key: newId(), label: '', type: 'text', required: false, options: '' }])}>
-            <Icon name="plus" />Add field
+            <Icon name="plus" />Add question
           </button>
         </div>
       </Card>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="actions start"><button className="primary">Save form</button></div>
+      <div className="save-bar">
+        {error ? <p className="error" role="alert">{error}</p> : <p className="muted">{dirty ? 'You have unsaved changes.' : 'All changes are saved.'}</p>}
+        {dirty && <button type="button" className="text" onClick={() => { setEnabled(saved.enabled); setFields(saved.fields); }}>Discard</button>}
+        <button className="primary" disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save form'}</button>
+      </div>
     </form>
   );
 }

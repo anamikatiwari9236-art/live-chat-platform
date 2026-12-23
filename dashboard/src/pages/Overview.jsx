@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { Bars, Columns, StatusBar } from '../components/charts.jsx';
 import Illustration from '../components/Illustration.jsx';
 import { Availability, Avatar, Card, Empty, Icon, Loading, Tile } from '../components/ui.jsx';
 import { ago } from '../format.js';
+import { usePoll, useReload } from '../hooks.js';
 import { useSocket, useSocketEvent } from '../socket.jsx';
 
 const LIMIT = 500; // the most conversations the API returns at once
@@ -55,27 +56,22 @@ export default function Overview({ user }) {
   }
 
   // Events ask for a refresh, at most one every 5 seconds. The slow poll covers agents' status.
-  const timer = useRef(null);
+  const reload = useReload(load, 5000);
+  usePoll(load, 20000);
   useEffect(() => { load(); }, [epoch]);
-  useEffect(() => {
-    const poll = setInterval(load, 20000);
-    return () => { clearInterval(poll); clearTimeout(timer.current); timer.current = null; };
-  }, []);
-  useSocketEvent((type) => {
-    if (type === 'conversation.updated') timer.current ??= setTimeout(() => { timer.current = null; load(); }, 5000);
-  });
+  useSocketEvent((type) => { if (type === 'conversation.updated') reload(); });
 
-  if (!data) return <main className="page">{error ? <p className="error">{error}</p> : <Loading />}</main>;
+  if (!data) return <main className="page">{error ? <p className="error" role="alert">{error}</p> : <Loading />}</main>;
   const { waiting, open, recent, agents, inboxes } = data;
   const status = Object.fromEntries(Object.keys(ORDER).map((s) => [s, agents.filter((a) => a.availability === s).length]));
   const enabled = inboxes.filter((i) => i.is_enabled).length;
   const headline = !waiting.length ? 'All caught up. Nobody is waiting.'
     : `${count(waiting)} ${waiting.length === 1 ? 'visitor is' : 'visitors are'} waiting${status.online ? '' : ', and no agent is online'}.`;
   const stats = [
-    ['Waiting', count(waiting), waiting.length ? `Oldest: ${ago(waiting[0].created_at)}` : 'Queue is empty', 'clock', 'coral'],
-    ['Open chats', count(open), 'In all inboxes', 'chat', 'mint'],
-    ['Agents online', status.online, `Of ${agents.length} in the team`, 'people', 'violet'],
-    ['Active inboxes', enabled, inboxes.length > enabled ? `${inboxes.length - enabled} disabled` : 'All enabled', 'globe', 'amber'],
+    ['Waiting', count(waiting), waiting.length ? `Longest wait: ${ago(waiting[0].created_at)}` : 'Queue is empty', 'clock', 'coral', '/conversations?view=unassigned'],
+    ['Open chats', count(open), 'In all inboxes', 'chat', 'mint', '/conversations?view=all'],
+    ['Agents online', status.online, `Of ${agents.length} in the team`, 'people', 'violet', '/agents'],
+    ['Active inboxes', enabled, inboxes.length > enabled ? `${inboxes.length - enabled} disabled` : 'All enabled', 'inbox', 'amber', '/inboxes'],
   ];
 
   return (
@@ -86,17 +82,17 @@ export default function Overview({ user }) {
           <div>
             <h1>{greeting(user.name)}</h1>
             <p>{headline}</p>
-            <Link className="button primary" to="/conversations" state={{ view: waiting.length ? 'unassigned' : 'all' }}>
+            <Link className="button primary" to={`/conversations?view=${waiting.length ? 'unassigned' : 'all'}`}>
               <Icon name="chat" />{waiting.length ? 'Open the queue' : 'See all chats'}
             </Link>
           </div>
           <Illustration />
         </div>
-        <dl className="stats">
-          {stats.map(([label, value, note, icon, tone]) => (
-            <div key={label} className="card"><dt><Tile icon={icon} tone={tone} />{label}<small>{note}</small></dt><dd>{value}</dd></div>
+        <div className="stats">
+          {stats.map(([label, value, note, icon, tone, to]) => (
+            <Link key={label} to={to} className="card"><Tile icon={icon} tone={tone} /><strong>{value}</strong><span>{label}</span><small>{note}</small></Link>
           ))}
-        </dl>
+        </div>
         <Card title="Team" className="team" action={<Link className="button text" to="/agents">Manage</Link>}>
           {agents.length === 0
             ? <Empty icon="people" title="No agents yet"><Link to="/agents">Add the first agent</Link> to start answering chats.</Empty>
@@ -121,7 +117,7 @@ export default function Overview({ user }) {
                     <Avatar name={c.visitor_name} />
                     <span><strong>{c.visitor_name}</strong><small>{c.last_message_preview || 'No messages yet'}</small></span>
                     <small className="not-phone">{c.inbox.name}</small><span className="pill pending">{ago(c.created_at)}</span>
-                    <Link className="button tonal" to={`/conversations/${c.id}`}>Open</Link>
+                    <Link className="button tonal" to={`/conversations/${c.id}?view=unassigned`} aria-label={`Open the chat with ${c.visitor_name}`}>Open</Link>
                   </li>
                 ))}
               </ul>
