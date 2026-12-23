@@ -18,7 +18,8 @@ flowchart LR
 
 The backend is a modular monolith. Routes (`api`) handle input and authentication, `services` hold the rules and own
 the transactions, `realtime` moves events. Both instances run the same code and keep no state that matters: any
-request can go to either one.
+request can go to either one. Each instance runs two worker processes, because one Python process can use only one CPU
+core. To the rest of the system a second process is the same as another instance.
 
 ## How a message reaches an agent on another instance
 
@@ -64,17 +65,18 @@ the network.
 
 An assignment takes a PostgreSQL advisory lock that both instances share, so only one happens at a time.
 
-1. Take the lock.
-2. Find active agents who are online, can access the inbox and are below their limit.
-3. Choose the one who was assigned a chat longest ago, and give them the next number from a sequence.
-4. Commit. This releases the lock.
+1. A new conversation is saved as open and unassigned: it is waiting.
+2. Take the lock. Read the waiting conversations, oldest first, and the online agents who are below their limit.
+3. For each conversation choose, among the agents with access to its inbox, the one who was assigned a chat longest ago,
+   and give them the next number from a sequence.
+4. Commit once for the whole batch. This releases the lock.
 
-With no eligible agent the conversation stays open and unassigned: that is the queue. It is processed oldest first when
-an agent comes online, a chat ends, access changes, and every 10 seconds as a safety net. Transfers, status changes and
+With no eligible agent the conversation keeps waiting. The queue is processed again when an agent comes online, a chat
+ends, access changes, and every 10 seconds as a safety net. Assigning in batches matters because each commit has to
+reach the disk: one commit per chat while holding the lock was too slow for 20 chats per second. Transfers, status changes and
 access changes take the same lock first, so a chat cannot be handed to an agent who is being removed.
 
-**Cost:** assignments happen one after another. That suits the required 20 per second; a much larger system would use
-one lock per inbox.
+**Cost:** only one batch is assigned at a time in the whole system. A much larger system would use one lock per inbox.
 
 ## Security
 

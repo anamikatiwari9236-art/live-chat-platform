@@ -90,6 +90,7 @@ Copy `.env.example` to `.env` to change anything. All values are optional.
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `livechat` | Database, reachable only inside the Docker network |
 | `JWT_SECRET`, `VISITOR_TOKEN_SECRET` | generated | Token signing keys |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | see above | First admin |
+| `BACKEND_WORKERS` | 2 | Processes per backend instance; each can use one CPU core |
 | `DEFAULT_MAX_OPEN_CHATS` | 500 | Limit for new agents; editable per agent |
 | `MAX_MESSAGE_LENGTH` | 4000 | Characters per message |
 | `LOGIN_PER_MINUTE_PER_IP` | 100 | Login attempts |
