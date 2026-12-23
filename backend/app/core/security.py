@@ -9,7 +9,9 @@ from argon2.exceptions import InvalidHashError, VerificationError
 
 from app.core.config import get_settings
 
-_hasher = PasswordHasher()
+# OWASP's recommended Argon2id settings. The library defaults need about 5 times the CPU, so a
+# team signing in at nine o'clock would slow down every chat.
+_hasher = PasswordHasher(time_cost=2, memory_cost=19 * 1024, parallelism=1)
 # Checked when the email is unknown, so the response takes as long as for a real account.
 _DUMMY_HASH = _hasher.hash("no-such-user")
 
