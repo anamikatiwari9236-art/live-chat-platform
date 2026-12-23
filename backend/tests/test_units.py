@@ -1,10 +1,12 @@
 """Pure functions, no server needed."""
 import uuid
+from datetime import datetime
 
 import pytest
 
-from app.models import PrechatField
+from app.models import PrechatField, User
 from app.schemas.staff import normalise_origin
+from app.services.assignment import Candidate, next_agent
 from app.services.prechat import PrechatError, validate_answers, visitor_identity
 
 
@@ -53,3 +55,17 @@ def test_visitor_identity():
     answers = [{"label": "Your name", "type": "text", "value": "Ann"}, {"label": "Mail", "type": "email", "value": "a@b.co"}]
     assert visitor_identity(answers) == ("Ann", "a@b.co")
     assert visitor_identity([]) == ("Visitor", None)
+
+
+def candidate(last_no, inboxes=(), all_inboxes=False, open_chats=0):
+    user = User(id=uuid.uuid4(), last_assigned_no=last_no, all_inboxes=all_inboxes, max_open_chats=2,
+                created_at=datetime(2026, 1, 1))
+    return Candidate(user, open_chats, set(inboxes))
+
+
+def test_next_agent_is_the_eligible_one_assigned_longest_ago():
+    inbox, other = uuid.uuid4(), uuid.uuid4()
+    recent, oldest = candidate(9, [inbox]), candidate(5, all_inboxes=True)
+    no_access, full = candidate(1, [other]), candidate(2, [inbox], open_chats=2)
+    assert next_agent([recent, no_access, full, oldest], inbox) is oldest
+    assert next_agent([no_access, full], inbox) is None

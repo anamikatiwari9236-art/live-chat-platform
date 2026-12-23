@@ -2,41 +2,52 @@
 import uuid
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.core.errors import bad_request, conflict, not_found
 from app.models import Conversation, Inbox, Transcript, User, Visitor
 from app.realtime import events
 from app.services.access import can_access
-from app.services.assignment import assign_next, assignment_lock, process_queue
+from app.services.assignment import assignment_lock, process_queue
 from app.services.messages import get_for_staff
 from app.services.prechat import visitor_identity
 from app.services.timeline import add_event, add_note
 from app.services.transcripts import enqueue_transcript
 
 
+async def _find(db: AsyncSession, *conditions) -> Conversation | None:
+    return await db.scalar(
+        select(Conversation)
+        .where(*conditions)
+        .options(joinedload(Conversation.inbox), joinedload(Conversation.assignee))
+        .execution_options(populate_existing=True)
+    )
+
+
 async def start_conversation(db: AsyncSession, inbox: Inbox, visitor: Visitor,
                              answers: list[dict]) -> Conversation:
-    """Create and assign in one transaction. Repeating the call returns the active conversation."""
+    """Save the conversation, then assign it. Repeating the call returns the active conversation."""
+    is_active = (Conversation.visitor_id == visitor.id, Conversation.status != "resolved")
+    if existing := await _find(db, *is_active):
+        return existing
     name, email = visitor_identity(answers)
-    conversation = Conversation(
-        id=uuid.uuid4(), inbox=inbox, inbox_id=inbox.id, visitor=visitor, assignee=None, status="open",
-        prechat_answers=answers, visitor_name=name, visitor_email=email, last_seq=0,
-        last_message_preview="", unread_staff=0, unread_visitor=0, resolution_no=0,
-    )
-    async with assignment_lock(db):
-        existing = await db.scalar(select(Conversation).where(
-            Conversation.visitor_id == visitor.id, Conversation.status != "resolved"
-        ))
-        if existing:
-            return existing
-        event = await assign_next(db, conversation) if inbox.auto_assign else None
-        db.add(conversation)
-    await events.conversation_updated(conversation)
-    if event:
-        await events.message_created(conversation, event)
-    elif inbox.auto_assign:
-        await process_queue()  # an agent may have come online in the meantime
+    conversation_id = uuid.uuid4()
+    db.add(Conversation(
+        id=conversation_id, inbox_id=inbox.id, visitor_id=visitor.id, status="open",
+        prechat_answers=answers, visitor_name=name, visitor_email=email,
+    ))
+    try:
+        await db.commit()
+    except IntegrityError:  # a second click got there first: the unique index allows one
+        await db.rollback()
+        return await _find(db, *is_active)
+    if inbox.auto_assign:
+        await process_queue()
+    conversation = await _find(db, Conversation.id == conversation_id)
+    if conversation.assignee is None:  # otherwise the assignment has already announced it
+        await events.conversation_updated(conversation)
     return conversation
 
 
