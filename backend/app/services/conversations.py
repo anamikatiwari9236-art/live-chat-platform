@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from app.core.errors import bad_request, conflict, not_found
 from app.models import Conversation, Inbox, Transcript, User, Visitor
 from app.realtime import events
+from app.services import reads
 from app.services.access import can_access
 from app.services.assignment import assignment_lock, process_queue
 from app.services.messages import get_for_staff
@@ -124,14 +125,15 @@ async def _check_can_reopen(db: AsyncSession, conversation: Conversation) -> Non
         conversation.assignee = None  # goes back to the queue
 
 
-async def mark_read_by_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID) -> None:
+async def mark_read_by_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID,
+                             seq: int | None) -> None:
+    """Record that this person has read up to `seq`, or everything when it is not given."""
     conversation = await get_for_staff(db, user, conversation_id)
-    if conversation.unread_staff == 0:
-        return
-    await db.execute(update(Conversation).where(Conversation.id == conversation_id).values(unread_staff=0))
+    seq = conversation.last_seq if seq is None else min(seq, conversation.last_seq)
+    moved = await reads.move_position(db, user, conversation_id, seq)
     await db.commit()
-    conversation.unread_staff = 0
-    await events.conversation_updated(conversation)
+    if moved:
+        await events.conversation_read(conversation, user.id, seq)
 
 
 async def mark_read_by_visitor(db: AsyncSession, conversation_id: uuid.UUID) -> None:

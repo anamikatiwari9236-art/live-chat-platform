@@ -47,5 +47,4 @@ def add_reply(db: AsyncSession, conversation: Conversation, author: User, body: 
     conversation.last_message_preview = body[:120]
     conversation.last_activity_at = message.created_at
     conversation.unread_visitor += 1
-    conversation.unread_staff = 0
     return message

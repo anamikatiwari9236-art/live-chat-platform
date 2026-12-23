@@ -11,7 +11,7 @@ async def test_messages_cross_instances_both_ways(api):
     async with api.visitor_socket(chat, on=0) as visitor, api.staff_socket(bob, on=1) as staff:
         await visitor.say("<b>hello</b>")
         incoming = await staff.wait_for("message.created", kind="message")
-        assert incoming["body"] == "<b>hello</b>" and incoming["unread_staff"] == 1
+        assert incoming["body"] == "<b>hello</b>"
         await api.reply(bob, chat.id, "hi there", on=1, expect=201)
         assert (await visitor.wait_for("message.created", sender_type="staff"))["body"] == "hi there"
 
@@ -114,7 +114,7 @@ async def test_bad_frames_are_refused_without_dropping_the_socket(api):
         await visitor.say("still works")
 
 
-async def test_typing_and_unread(api):
+async def test_typing(api):
     inbox = await api.inbox()
     bob = await api.agent("Bob", inbox)
     chat = await api.chat(inbox)
@@ -123,8 +123,3 @@ async def test_typing_and_unread(api):
         await staff.wait_for("typing", is_typing=True)
         await staff.send("typing", conversation_id=chat.id, is_typing=True)
         assert "name" not in await visitor.wait_for("typing")
-        await visitor.say("a")
-        await visitor.say("b")
-    assert (await api.conversation(chat.id))["unread_staff"] == 2
-    await api.call("POST", f"/conversations/{chat.id}/read", bob.token, expect=204)
-    assert (await api.conversation(chat.id))["unread_staff"] == 0

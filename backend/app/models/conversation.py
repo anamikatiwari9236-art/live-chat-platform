@@ -5,7 +5,7 @@ from sqlalchemy import (
     CheckConstraint, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from app.models.base import Base, IdMixin, TimestampMixin
 from app.models.inbox import Inbox
@@ -56,16 +56,32 @@ class Conversation(IdMixin, TimestampMixin, Base):
     last_seq: Mapped[int] = mapped_column(default=0)
     last_message_preview: Mapped[str] = mapped_column(String(120), default="")
     last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    unread_staff: Mapped[int] = mapped_column(default=0)
     unread_visitor: Mapped[int] = mapped_column(default=0)
     # Who replied last, to record when a different staff member starts replying.
     last_replier_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # Number of times resolved; each resolution sends at most one transcript.
     resolution_no: Mapped[int] = mapped_column(default=0)
 
+    # Not a column. services/reads.py counts it for the staff member who asks.
+    unread_staff: Mapped[int] = query_expression()
+
     inbox: Mapped[Inbox] = relationship()
     visitor: Mapped[Visitor] = relationship()
     assignee: Mapped[User | None] = relationship(foreign_keys=[assignee_id])
+
+
+class ConversationRead(Base):
+    """How far one staff member has read one conversation. No row means nothing was read."""
+
+    __tablename__ = "conversation_reads"
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    read_seq: Mapped[int]
 
 
 class Message(IdMixin, Base):

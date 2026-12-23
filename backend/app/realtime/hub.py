@@ -84,6 +84,8 @@ class StaffConnection(Connection):
         """Inbox access is checked for every event, whatever the client subscribed to."""
         if self.inbox_ids is not None and event["inbox_id"] not in self.inbox_ids:
             return False
+        if event["audience"] == "user":
+            return event["user_id"] == self.user_id
         return (
             event["audience"] == "inbox"
             or event["assignee_id"] == self.user_id

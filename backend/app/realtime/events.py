@@ -7,6 +7,7 @@ Envelope on the channel:
   conversation_id
   audience               "inbox": every staff member with access
                          "watchers": the assignee and staff who have the conversation open
+                         "user": only the staff member in `user_id`
 """
 import json
 import logging
@@ -17,7 +18,7 @@ from redis.exceptions import RedisError
 from app.core.config import get_settings
 from app.core.redis import redis
 from app.models import Conversation, Message
-from app.schemas.staff import ConversationOut, MessageOut
+from app.schemas.staff import ConversationBase, MessageOut
 from app.schemas.widget import VisitorMessageOut
 
 log = logging.getLogger(__name__)
@@ -41,13 +42,19 @@ def _envelope(conversation: Conversation, type_: str, data: dict | None, audienc
 
 
 async def conversation_updated(conversation: Conversation) -> None:
-    data = ConversationOut.model_validate(conversation).model_dump(mode="json")
+    """Everyone gets the same event, so it has no unread count: that is different for each person."""
+    data = ConversationBase.model_validate(conversation).model_dump(mode="json")
     await _publish(_envelope(conversation, "conversation.updated", data, "inbox"))
+
+
+async def conversation_read(conversation: Conversation, user_id: uuid.UUID, seq: int) -> None:
+    """For the other tabs and devices of the person who read it."""
+    data = {"conversation_id": str(conversation.id), "read_seq": seq}
+    await _publish({**_envelope(conversation, "conversation.read", data, "user"), "user_id": str(user_id)})
 
 
 async def message_created(conversation: Conversation, message: Message) -> None:
     data = MessageOut.model_validate(message).model_dump(mode="json")
-    data["unread_staff"] = conversation.unread_staff
     visitor_data = None
     if message.kind == "message":
         visitor_data = VisitorMessageOut.model_validate(message).model_dump(mode="json")

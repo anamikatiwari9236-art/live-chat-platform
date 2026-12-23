@@ -10,6 +10,7 @@ from sqlalchemy.orm import joinedload
 from app.core.errors import conflict, forbidden, not_found
 from app.models import Conversation, Message, User
 from app.realtime import events
+from app.services import reads
 from app.services.access import can_access
 from app.services.timeline import add_event, add_note, add_reply
 
@@ -38,8 +39,8 @@ async def send_as_visitor(db: AsyncSession, visitor_id: uuid.UUID, conversation_
     conversation = await db.scalar(
         update(Conversation)
         .where(*is_own, Conversation.status != "resolved")
-        .values(last_seq=Conversation.last_seq + 1, unread_staff=Conversation.unread_staff + 1,
-                unread_visitor=0, last_message_preview=body[:120], last_activity_at=now)
+        .values(last_seq=Conversation.last_seq + 1, unread_visitor=0,
+                last_message_preview=body[:120], last_activity_at=now)
         .returning(Conversation)
         .execution_options(synchronize_session=False)
     )
@@ -86,6 +87,7 @@ async def send_as_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID
                 )
             conversation.last_replier_id = user.id
             message = add_reply(db, conversation, user, body, client_id)
+            await reads.move_position(db, user, conversation.id, message.seq)
     await db.commit()
     if new_replier_event:
         await events.message_created(conversation, new_replier_event)
@@ -103,6 +105,7 @@ async def get_for_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID
             joinedload(Conversation.inbox),
             joinedload(Conversation.assignee),
             joinedload(Conversation.visitor),
+            reads.with_unread(user),
         )
         .execution_options(populate_existing=True)
     )

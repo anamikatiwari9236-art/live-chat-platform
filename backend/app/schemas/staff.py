@@ -191,7 +191,7 @@ class PrechatFormOut(BaseModel):
 
 # --- conversations ---
 
-class ConversationOut(Out):
+class ConversationBase(Out):
     id: uuid.UUID
     inbox: InboxRef
     status: Status
@@ -201,8 +201,11 @@ class ConversationOut(Out):
     last_message_preview: str
     last_activity_at: datetime
     last_seq: int
-    unread_staff: int
     created_at: datetime
+
+
+class ConversationOut(ConversationBase):
+    unread_staff: int  # visitor messages the person asking has not read
 
 
 class VisitorOut(Out):
@@ -229,6 +232,10 @@ class MessageOut(Out):
     event_type: str | None
     body: str
     created_at: datetime
+
+
+class ReadIn(Body):
+    seq: int = Field(ge=0, le=2**31 - 1)  # the last timeline row that was on the screen
 
 
 class MessageIn(Body):

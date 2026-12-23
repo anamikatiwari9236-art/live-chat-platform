@@ -11,11 +11,13 @@ from app.api.deps import CurrentUser, Db
 from app.core.errors import forbidden
 from app.models import Conversation, InboxAgent, User
 from app.schemas.staff import (
-    ConversationDetail, ConversationOut, MessageOut, StaffMessageIn, StaffRef, Status, StatusIn, TransferIn,
+    ConversationDetail, ConversationOut, MessageOut, ReadIn, StaffMessageIn, StaffRef, Status, StatusIn,
+    TransferIn,
 )
 from app.services import conversations as service
 from app.services import messages
 from app.services.access import can_access, inbox_filter
+from app.services.reads import with_unread
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -45,7 +47,7 @@ async def list_conversations(
     if before:
         query = query.where(Conversation.last_activity_at < before)
     query = query.order_by(Conversation.last_activity_at.desc()).limit(limit).options(
-        joinedload(Conversation.inbox), joinedload(Conversation.assignee)
+        joinedload(Conversation.inbox), joinedload(Conversation.assignee), with_unread(user)
     )
     return (await db.scalars(query)).all()
 
@@ -84,14 +86,18 @@ async def transfer_targets(conversation_id: uuid.UUID, user: CurrentUser, db: Db
 @router.post("/{conversation_id}/transfer", response_model=ConversationOut)
 async def transfer(conversation_id: uuid.UUID, body: TransferIn, user: CurrentUser, db: Db):
     """Assign or transfer to another staff member, or to yourself."""
-    return await service.transfer(db, user, conversation_id, body.target_id, body.note)
+    await service.transfer(db, user, conversation_id, body.target_id, body.note)
+    return await messages.get_for_staff(db, user, conversation_id)
 
 
 @router.put("/{conversation_id}/status", response_model=ConversationOut)
 async def set_status(conversation_id: uuid.UUID, body: StatusIn, user: CurrentUser, db: Db):
-    return await service.set_status(db, user, conversation_id, body.status)
+    await service.set_status(db, user, conversation_id, body.status)
+    return await messages.get_for_staff(db, user, conversation_id)
 
 
 @router.post("/{conversation_id}/read", status_code=204)
-async def mark_read(conversation_id: uuid.UUID, user: CurrentUser, db: Db):
-    await service.mark_read_by_staff(db, user, conversation_id)
+async def mark_read(conversation_id: uuid.UUID, user: CurrentUser, db: Db, body: ReadIn | None = None):
+    """Mark as read for you only. Send the last `seq` you showed, so a message that arrives at the
+    same moment stays unread. Without a body everything is marked as read."""
+    await service.mark_read_by_staff(db, user, conversation_id, body.seq if body else None)
