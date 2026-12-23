@@ -125,7 +125,7 @@ function InboxEditor({ inbox, onSaved }) {
   const [errors, setErrors] = useState({});
   const [draft, setDraft] = useState(inbox); // what the preview shows, also before saving
   const [colour, setColour] = useState(inbox.theme_color);
-  const [form, setForm] = useState({ enabled: false, fields: [] });
+  const [form, setForm] = useState(inbox.id ? null : { enabled: false, fields: [] }); // null until it is loaded
   const [dirty, setDirty] = useState([]); // tabs with unsaved changes
   const { busy, error, run } = useAction();
   const mark = (name, on) => setDirty((old) => (old.includes(name) === on ? old : on ? [...old, name] : old.filter((n) => n !== name)));

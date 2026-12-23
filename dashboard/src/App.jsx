@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { matchPath, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { api, getToken, setToken, signedOut } from './api.js';
 import { Menu, ToastProvider, useToast } from './components/overlays.jsx';
@@ -31,7 +31,7 @@ export default function App() {
     return () => window.removeEventListener('signed-out', signOut);
   }, []);
 
-  if (loading) return <Loading />;
+  if (loading) return <div className="app"><header className="sidebar"><Brand /></header><div className="content"><Loading /></div></div>;
   if (!user) return <Login notice={notice} onLogin={(result) => { setToken(result.access_token); setUser(result.user); }} />;
   return (
     <SocketProvider>
@@ -59,23 +59,24 @@ function Layout({ user, setUser }) {
   }, [title, unread]);
 
   // The delay hides the short gap while the page opens or a server restarts.
-  const [late, setLate] = useState(false);
-  const wasLate = useRef(false);
+  const [problem, setProblem] = useState('');
   useEffect(() => {
     if (connected) {
-      if (wasLate.current) toast('Connected again. Everything is up to date.');
-      wasLate.current = false;
-      setLate(false);
+      if (problem) toast('Connected. Everything is up to date.');
+      setProblem('');
       return undefined;
     }
-    const timer = setTimeout(() => { setLate(true); wasLate.current = true; }, 1500);
+    const timer = epoch
+      ? setTimeout(() => setProblem('Connection lost. Reconnecting… What you see may be out of date.'), 1500)
+      : setTimeout(() => setProblem('Still connecting… New messages do not arrive by themselves yet.'), 6000);
     return () => clearTimeout(timer);
   }, [connected]);
 
   async function setAvailability(availability) {
     try {
       setUser(await api('PUT', '/me/availability', { availability }));
-      toast(availability === 'online' ? 'You are online and can get new chats' : `You are ${availability}. New chats go to others`);
+      const effect = availability === 'online' ? ' and can get new chats' : '. New chats go to others';
+      toast(`You are ${availability}${isAdmin ? '' : effect}`); // new chats are only assigned to agents
     } catch (e) { toast(e.message, { error: true }); }
   }
   async function signOut() {
@@ -100,7 +101,7 @@ function Layout({ user, setUser }) {
           ...Object.entries(STATUSES).map(([key, label]) => (
             { label, dot: key, checked: user.availability === key, onSelect: () => setAvailability(key) }
           )),
-          { label: 'Sign out', icon: 'exit', onSelect: signOut },
+          { label: 'Sign out', icon: 'exit', apart: true, onSelect: signOut },
         ]}>
           <span className="hidden">My account, {user.availability}</span>
           <span className="account-picture"><Avatar name={user.name} /><i className={`dot ${user.availability}`} aria-hidden="true" /></span>
@@ -109,7 +110,7 @@ function Layout({ user, setUser }) {
         </Menu>
       </header>
       <div className="content">
-        {late && <div className="banner" role="status">Connection lost. Reconnecting… What you see may be out of date.</div>}
+        {problem && <div className="banner" role="status">{problem}</div>}
         {!isAdmin && user.availability !== 'online' && (
           <div className="banner">
             <span>You are {user.availability}, so new chats are not assigned to you.</span>

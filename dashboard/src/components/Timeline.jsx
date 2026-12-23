@@ -24,7 +24,7 @@ export default function Timeline({ rows, visitorName, firstNew, typing }) {
   useLayoutEffect(() => {
     if (!last) return;
     const newLine = box.current.querySelector('.new-line');
-    if (!opened.current && newLine) newLine.scrollIntoView({ block: 'start' }); // open at the first unread message
+    if (!opened.current && newLine) box.current.scrollTop = newLine.offsetTop - 40; // open at the first unread message
     else if (!opened.current || atEnd.current || last.sender_type === 'staff') toEnd();
     else if (last.sender_type === 'visitor') setBelow(true);
     opened.current = true;

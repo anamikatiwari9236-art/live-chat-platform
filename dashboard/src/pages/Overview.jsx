@@ -109,7 +109,7 @@ export default function Overview({ user }) {
         </Card>
         <Card title="Waiting for an agent" note={waiting.length > 5 ? `The 5 oldest of ${count(waiting)}` : 'Longest wait first'} className="queue">
           {waiting.length === 0
-            ? <Empty icon="check" title="No chats waiting">New chats appear here when no agent is free.</Empty>
+            ? <Empty icon="check" title="No chats waiting">Chats without an agent appear here.</Empty>
             : (
               <ul className="rows">
                 {waiting.slice(0, 5).map((c) => (

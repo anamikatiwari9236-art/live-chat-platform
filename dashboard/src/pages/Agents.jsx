@@ -23,9 +23,14 @@ export default function Agents({ me }) {
   const [added, setAdded] = useState(null); // id of a new agent, to show the right page and mark the row
   const [error, setError] = useState('');
 
-  const load = () => api('GET', '/agents').then((list) => { setAgents(list); setError(''); }, (e) => setError(e.message));
+  // Both lists together: without the inboxes the form could not show, and would remove, an agent's access.
+  const load = () => Promise.all([api('GET', '/agents'), api('GET', '/inboxes')]).then(([people, sites]) => {
+    setAgents(people);
+    setInboxes(sites);
+    setError('');
+  }, (e) => setError(e.message));
   usePoll(load, 10000); // who is online changes all the time
-  useEffect(() => { load(); api('GET', '/inboxes').then(setInboxes, () => {}); }, []);
+  useEffect(() => { load(); }, []);
 
   const text = search.trim().toLowerCase();
   const found = (agents || []).filter((a) => `${a.name} ${a.email}`.toLowerCase().includes(text)
@@ -66,7 +71,7 @@ export default function Agents({ me }) {
 
   return (
     <main className="page">
-      <PageHeader title="Agents" action={<button className="primary" onClick={() => setSelected(EMPTY)}><Icon name="plus" />New agent</button>}>
+      <PageHeader title="Agents" action={<button className="primary" disabled={!agents} onClick={() => setSelected(EMPTY)}><Icon name="plus" />New agent</button>}>
         People who answer chats, and the inboxes they can see.
       </PageHeader>
       <div className="filter-tiles" role="group" aria-label="Filter by status">

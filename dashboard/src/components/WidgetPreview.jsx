@@ -1,7 +1,7 @@
 import { textColorFor } from '../format.js';
 import { Avatar, Icon } from './ui.jsx';
 
-/* A picture of the widget with the values being edited. It is not interactive. */
+/* A picture of the widget with the values being edited. It is not interactive. `form` is null while it loads. */
 export default function WidgetPreview({ name, greeting, color, form }) {
   const theme = { background: color, color: textColorFor(color) };
   return (
@@ -16,12 +16,12 @@ export default function WidgetPreview({ name, greeting, color, form }) {
             {greeting && <p>{greeting}</p>}
           </div>
           <div className="widget-body">
-            {form.enabled && form.fields.map((f) => (
+            {form?.enabled && form.fields.map((f) => (
               <div key={f.key}><span>{f.label || 'Label'}{f.required && ' *'}</span><i className={f.type === 'textarea' ? 'tall' : ''} /></div>
             ))}
-            {form.enabled ? <b style={theme}>Start chat</b> : 'Write your message below to start the chat.'}
+            {form && (form.enabled ? <b style={theme}>Start chat</b> : 'Write your message below to start the chat.')}
           </div>
-          {!form.enabled && <div className="widget-input">Type a message<b style={theme}><Icon name="send" size={18} /></b></div>}
+          {form && !form.enabled && <div className="widget-input">Type a message<b style={theme}><Icon name="send" size={18} /></b></div>}
         </div>
         <span className="widget-launcher" style={theme}><Icon name="chat" size={24} /></span>
       </div>

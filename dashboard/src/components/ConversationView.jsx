@@ -137,9 +137,7 @@ export default function ConversationView({ id, user, back }) {
             <small>{!assignee ? 'Unassigned' : assignee.id === user.id ? 'Assigned to you' : `Assigned to ${assignee.name}`}</small>
           </div>
           {status !== 'open' && <StatusPill status={status} />}
-          {actions.map((a) => (
-            <button key={a.label} className="only-wide" disabled={busy} onClick={a.onSelect}><Icon name={a.icon} />{a.label}</button>
-          ))}
+          {!isResolved && <button className="only-wide" disabled={busy} onClick={pending.onSelect}><Icon name={pending.icon} />{pending.label}</button>}
           {isResolved
             ? <button className="primary" disabled={busy} onClick={() => setStatus('open', 'Chat reopened')}>Reopen</button>
             : <button className="primary" disabled={busy} onClick={resolve}><Icon name="check" />Resolve</button>}

@@ -92,9 +92,9 @@ export function Select({ id, label, value, options, onChange, placeholder = 'Cho
   );
 }
 
-/* A button that opens a list of actions. `items`: [{ label, icon, dot, checked, danger, onSelect }];
- * falsy items are left out, and `checked` turns an item into one choice of several. An icon button
- * takes its name from `label`, any other button from its text. */
+/* A button that opens a list of actions. `items`: [{ label, icon, dot, checked, danger, apart, onSelect }];
+ * falsy items are left out, `checked` turns an item into one choice of several, and `apart` draws a
+ * line above it. An icon button takes its name from `label`, any other button from its text. */
 export function Menu({ label, className = 'icon-button', items, children }) {
   const panelId = useId();
   const panel = useRef(null);
@@ -118,7 +118,7 @@ export function Menu({ label, className = 'icon-button', items, children }) {
         style={{ positionAnchor: `--${panelId}` }} onToggle={(e) => { if (e.newState === 'open') actions()[0]?.focus(); }}>
         {items.filter(Boolean).map((item) => (
           <button key={item.label} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked}
-            className={item.danger ? 'option danger' : 'option'} onClick={() => { panel.current.hidePopover(); item.onSelect(); }}>
+            className={`option ${item.danger ? 'danger' : ''} ${item.apart ? 'apart' : ''}`} onClick={() => { panel.current.hidePopover(); item.onSelect(); }}>
             {item.dot ? <i className={`dot ${item.dot}`} aria-hidden="true" /> : item.icon && <Icon name={item.icon} />}
             <span>{item.label}</span>
             {item.checked && <Icon name="check" size={18} />}

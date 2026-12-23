@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import ConversationView from '../components/ConversationView.jsx';
 import Illustration from '../components/Illustration.jsx';
-import { Select } from '../components/overlays.jsx';
+import { Select, useToast } from '../components/overlays.jsx';
 import { Avatar, Empty, Icon, Loading, StatusPill, Tabs, Unread } from '../components/ui.jsx';
 import { ago } from '../format.js';
 import { usePoll, useReload, useVisible } from '../hooks.js';
@@ -16,7 +16,7 @@ const STATUSES = [
 ];
 const EMPTY = {
   mine: ['No chats assigned to you', 'New chats arrive here while you are online.'],
-  unassigned: ['Nobody is waiting', 'Chats appear here when no agent is free.'],
+  unassigned: ['Nobody is waiting', 'Chats without an agent appear here.'],
   all: ['No open chats', 'New chats from your websites appear here.'],
 };
 const PAGE = 50;
@@ -25,6 +25,7 @@ export default function Conversations({ user, pendingUnread }) {
   const { id } = useParams();
   const { epoch } = useSocket();
   const visible = useVisible();
+  const toast = useToast();
   const [params, setParams] = useSearchParams(); // the filters are in the address, so a refresh keeps them
   const usual = { view: user.role === 'admin' ? 'all' : 'mine', status: 'open', inbox: '' };
   const view = VIEWS[params.get('view')] ? params.get('view') : usual.view;
@@ -57,7 +58,11 @@ export default function Conversations({ user, pendingUnread }) {
       shown.current = number;
       setResult({ filters, items });
       setError('');
-    } catch (e) { setError(e.message); }
+    } catch (e) {
+      if (e.status !== 403 || !inbox) return setError(e.message);
+      change('inbox', ''); // our access was removed while we were looking at this inbox
+      toast('You cannot see that inbox any more. Showing all your inboxes', { error: true });
+    }
   }
   const reload = useReload(load, 1000);
   useEffect(() => { load(); }, [query.toString(), epoch]);
@@ -68,9 +73,10 @@ export default function Conversations({ user, pendingUnread }) {
   // Messages in chats of other people are not pushed to us, so those views ask more often.
   usePoll(load, view === 'mine' ? 15000 : 5000);
 
-  const items = result?.items;
+  const items = error && result?.filters !== filters ? null : result?.items; // no old list under an error
   const filtered = status !== usual.status || inbox !== usual.inbox;
-  const [emptyTitle, emptyText] = EMPTY[view];
+  const [emptyTitle, emptyText] = user.role === 'admin' && view === 'mine' // admins are not assigned chats automatically
+    ? [EMPTY.mine[0], 'Chats that you take over appear here.'] : EMPTY[view];
 
   return (
     <main className={id ? 'chats has-chat' : 'chats'}>

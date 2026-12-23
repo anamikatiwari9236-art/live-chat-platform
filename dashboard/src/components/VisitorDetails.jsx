@@ -22,7 +22,7 @@ export default function VisitorDetails({ conversation, shown, onClose, children 
         <h3>Assigned to</h3>
         {assignee
           ? <p className="person"><Avatar name={assignee.name} /><span><strong>{assignee.name}</strong><small>{capital(assignee.role)}</small></span></p>
-          : <p className="muted">Nobody yet. The next free agent gets this chat.</p>}
+          : <p className="muted">Nobody yet</p>}
         {children}
       </section>
       <section>
