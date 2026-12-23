@@ -55,12 +55,10 @@ def on_start(environment, **_):
     started_at = time.time()
     if isinstance(environment.runner, WorkerRunner):
         return
-    data.update(setup_data.create(AGENTS))
-    (OUT / "run.json").write_text(json.dumps(data))
+    data.update(setup_data.create())
+    (OUT / "run.json").write_text(json.dumps({"inbox_id": data["inbox_id"]}))
     if isinstance(environment.runner, MasterRunner):
-        for i, client_id in enumerate(list(environment.runner.clients)):
-            share = data["agents"][i::len(environment.runner.clients)]
-            environment.runner.send_message("data", {**data, "agents": share}, client_id)
+        environment.runner.send_message("data", data)
 
 
 class SocketUser(HttpUser):
@@ -141,7 +139,7 @@ def start_chat(user: HttpUser) -> tuple[str, str]:
 
 
 class Visitor(SocketUser):
-    fixed_count = VISITORS
+    # No fixed_count: Locust starts the fixed users first, so agents are online before visitors.
     path = "/ws/visitor"
     wait_time = constant_throughput(MESSAGES_PER_SECOND / VISITORS)
 
@@ -190,8 +188,9 @@ class Agent(SocketUser):
         return {"type": "auth", "token": self.token}
 
     def on_start(self):
+        email = setup_data.create_agent(data, "Load agent")
         login = self.client.post("/api/auth/login", json={
-            "email": data["agents"].pop(), "password": setup_data.AGENT_PASSWORD}).json()
+            "email": email, "password": setup_data.AGENT_PASSWORD}).json()
         self.token, self.user_id = login["access_token"], login["user"]["id"]
         self.client.headers["Authorization"] = f"Bearer {self.token}"
         self.chats: dict[str, int] = {}  # conversation id -> last seq seen
@@ -251,6 +250,6 @@ class NewChat(HttpUser):
     wait_time = constant_throughput(1)
 
     @task
-    def start(self):
+    def open_new_chat(self):
         if time.time() - started_at > RAMP_SECONDS:
             start_chat(self)

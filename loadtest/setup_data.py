@@ -1,4 +1,4 @@
-"""Create the load-test inbox and agents. Called once by the Locust master before users start."""
+"""Create the inbox and agents for a load test."""
 import os
 import uuid
 
@@ -18,19 +18,24 @@ def admin_session() -> requests.Session:
     return session
 
 
-def create(agent_count: int) -> dict:
+def create(agent_count: int = 0) -> dict:
     """A new inbox and new agents every run, so results never mix with earlier runs."""
     run = uuid.uuid4().hex[:8]
     admin = admin_session()
     inbox = admin.post(f"{HOST}/api/inboxes", json={
         "name": f"Load test {run}", "website_url": ORIGIN, "allowed_origins": [ORIGIN]})
     inbox.raise_for_status()
-    emails = []
-    for i in range(agent_count):
-        email = f"load-{run}-{i}@example.com"
-        admin.post(f"{HOST}/api/agents", json={
-            "email": email, "name": f"Load agent {i}", "password": AGENT_PASSWORD,
-            "inbox_ids": [inbox.json()["id"]], "max_open_chats": 10000,
-        }).raise_for_status()
-        emails.append(email)
-    return {"inbox_id": inbox.json()["id"], "widget_key": inbox.json()["widget_key"], "agents": emails}
+    data = {"run": run, "inbox_id": inbox.json()["id"], "widget_key": inbox.json()["widget_key"],
+            "admin_auth": admin.headers["Authorization"]}
+    data["agents"] = [create_agent(data, f"Load agent {i}") for i in range(agent_count)]
+    return data
+
+
+def create_agent(data: dict, name: str) -> str:
+    """Create an agent with access to the inbox of this run and return the email address."""
+    email = f"load-{data['run']}-{uuid.uuid4().hex[:12]}@example.com"
+    requests.post(f"{HOST}/api/agents", headers={"Authorization": data["admin_auth"]}, json={
+        "email": email, "name": name, "password": AGENT_PASSWORD,
+        "inbox_ids": [data["inbox_id"]], "max_open_chats": 10000,
+    }).raise_for_status()
+    return email

@@ -42,7 +42,7 @@ results = {
     "conversations started": len(started),
     "conversations unassigned": unassigned,
     "conversations assigned more than once": repeated_assignment,
-    "chats per agent (min, max)": (min(per_agent.values()), max(per_agent.values())),
+    "chats per agent (min, max)": (min(per_agent.values(), default=0), max(per_agent.values(), default=0)),
     "messages acknowledged to visitors": len(acked),
     "acknowledged but not stored (lost)": len(set(acked) - stored),
     "acknowledged but never reached the agent": len(set(acked) - set(delivered)),
