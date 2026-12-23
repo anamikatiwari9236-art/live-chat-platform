@@ -13,6 +13,8 @@ erDiagram
   users |o--o{ conversations : "assigned to"
   conversations ||--o{ messages : "timeline"
   conversations ||--o{ transcripts : ""
+  conversations ||--o{ conversation_reads : ""
+  users ||--o{ conversation_reads : "has read up to"
 
   users {
     uuid id PK
@@ -69,7 +71,6 @@ erDiagram
     string visitor_email
     int last_seq
     datetime last_activity_at
-    int unread_staff
     int unread_visitor
     uuid last_replier_id FK
     int resolution_no
@@ -85,6 +86,11 @@ erDiagram
     string event_type
     text body
     uuid client_id
+  }
+  conversation_reads {
+    uuid conversation_id PK, FK
+    uuid user_id PK, FK
+    int read_seq
   }
   transcripts {
     uuid id PK
@@ -116,12 +122,13 @@ erDiagram
 | `conversations (assignee_id)` where open | Open chats per agent during assignment |
 | `conversations (created_at)` where open and unassigned | The queue, oldest first |
 | `conversations (inbox_id / assignee_id, last_activity_at)` and `(last_activity_at)` | Conversation lists |
-| `messages (conversation_id, seq)` | History and "everything after N" |
+| `messages (conversation_id, seq)` | History, "everything after N" and unread counts |
 | `transcripts (queued_at)` where pending | Sweep for jobs that were lost |
 
 ## Choices
 
 - **Transfers and activity are timeline rows**, because they are only read as part of the timeline.
 - **Pre-chat answers are a snapshot** with label and type, so editing the form does not change old conversations.
+- **Unread counts are not stored.** Each staff member has a read position per conversation, and the count is the number of visitor messages after it.
 - **Roles are a column**, not a table: there are two fixed roles.
 - **Deleting an agent** keeps their messages: `sender_id` becomes null and `sender_name` remains.

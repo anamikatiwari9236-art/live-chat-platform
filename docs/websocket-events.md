@@ -58,8 +58,9 @@ Staff send messages over HTTP; this socket carries live updates.
 |---|---|---|
 | `ready` | this socket | `user_id`, `instance` |
 | `subscribed` | this socket | `conversation_id` |
-| `conversation.updated` | all staff with access to the inbox | The conversation as in `GET /api/conversations` |
-| `message.created` | the assignee and subscribers | `id`, `conversation_id`, `seq`, `kind`, `sender_type`, `sender_id`, `sender_name`, `event_type`, `body`, `created_at`, `unread_staff` |
+| `conversation.updated` | all staff with access to the inbox | The conversation as in `GET /api/conversations`, without `unread_staff`: that number is different for every person |
+| `conversation.read` | the person who read it, in all their tabs | `conversation_id`, `read_seq`: everything up to this message is read |
+| `message.created` | the assignee and subscribers | `id`, `conversation_id`, `seq`, `kind`, `sender_type`, `sender_id`, `sender_name`, `event_type`, `body`, `created_at` |
 | `typing` | the assignee and subscribers | `conversation_id`, `is_typing`, `name` (null when the visitor is typing) |
 | `access.changed` | the affected user | Reload the profile, inboxes and lists |
 | `resync` | everyone | Events may have been missed: reload |

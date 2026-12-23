@@ -31,7 +31,7 @@ To act as a second visitor, open the demo website in a private window.
 | As admin, open **Inboxes → Demo website → Pre-chat form**: add a dropdown field, move it up, save the form. Open the demo website in a private window | The new field is there, in the new place, without rebuilding anything |
 | Turn the form off and save. Use a new private window | The widget goes straight to the message box |
 | Open http://localhost:8093 | No chat button. The browser console shows the refused request |
-| Turn off **Enabled** for the inbox and save. Use a new private window | No chat button, so no new chat can start. Turn it on again afterwards |
+| In **Settings**, turn off **Chat is enabled** and save. Use a new private window | No chat button, so no new chat can start. Turn it on again afterwards |
 
 ## 3. Live chat
 
@@ -53,11 +53,22 @@ To act as a second visitor, open the demo website in a private window.
 | Set Asha, Ben and Chen online and start 3 chats from separate private sessions | One each |
 | Set everyone offline and start a chat | It stays under **Unassigned** |
 | Set Ben online | The waiting chat is assigned to Ben |
-| As Ben, transfer it to Chen with an internal note | Both dashboards update. The timeline shows the transfer and the note; the visitor sees neither |
+| As Ben, click **Transfer** on the right, pick Chen and add an internal note | Both dashboards update. The timeline shows the transfer and the note; the visitor sees neither |
 | Look at the transfer list for this chat | Only staff with access to the inbox are offered |
 | Transfer it to the admin | Works the same way |
 
 For 30 chats over 3 agents and for simultaneous chats on both instances, use the automated tests in section 7.
+
+### Unread numbers
+
+| Do | Expect |
+|---|---|
+| As Asha, open one chat. Send messages in another chat of hers | A number next to that chat, in the menu and in the title of the tab |
+| Open that chat | It starts at the line "New messages", and the numbers go away |
+| Reload the page | The numbers stay as they were |
+| As admin, open a chat with unread messages of Asha | The number goes away for the admin only. Asha still sees hers |
+| Keep a chat open as Asha, switch to another browser tab and send a message as the visitor | It counts as unread until Asha comes back to the tab |
+| Open the same chat in two tabs of one agent | Reading it in one tab clears the number in the other |
 
 ## 5. Permissions
 
@@ -65,7 +76,7 @@ For 30 chats over 3 agents and for simultaneous chats on both instances, use the
 2. As Ben, copy the address of an open chat and open it in Chen's tab. The page says there is no access.
 3. In the API page, call `POST /api/auth/login` as Ben, copy `access_token`, click **Authorize** and paste it. Then call
    `GET /api/agents`: the answer is 403.
-4. As admin, open **Agents → Ben → Edit → Deactivate**. Ben is signed out at once.
+4. As admin, open **Agents**, click **⋯** next to Ben, then **Deactivate**. Ben is signed out at once.
 5. Enter a wrong password 5 times. The account is locked for 5 minutes, even with the right password.
 
 ## 6. Resolve, email and failures

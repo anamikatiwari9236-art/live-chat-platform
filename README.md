@@ -52,7 +52,7 @@ start to use something else.
 | `backend/app/models`, `schemas`, `core` | Tables, request and response bodies, configuration and security |
 | `backend/app/worker.py` | Celery job for transcript emails |
 | `backend/migrations` | Alembic migrations |
-| `dashboard` | React app; the role decides which pages are shown. `styles.css` holds the design tokens, `components/ui.jsx` the shared components |
+| `dashboard` | React app; the role decides which pages are shown. `styles.css` holds the design tokens, `components/ui.jsx` and `overlays.jsx` the shared components |
 | `widget`, `demo` | `widget.js` and the demo website |
 | `infra/nginx` | Load balancer |
 | `loadtest` | Locust scenario, result verification, fairness check |
@@ -124,8 +124,10 @@ presence, rate limits and the job queue.
 - Optional extras are not built: AI bot, canned replies, attachments, reports.
 - No password reset by email and no refresh tokens. An admin sets passwords; a login lasts 8 hours.
 - When an agent goes offline, chats already assigned to them stay with them until someone transfers them.
-- New messages in an *unassigned* chat are pushed only to staff who have it open. For everyone else the list
-  refreshes every 15 seconds.
+- New messages in chats that are unassigned or belong to somebody else are pushed only to staff who have that chat
+  open. In the lists **Unassigned** and **All** they show up within 5 seconds.
+- No sound and no notifications from the browser; the unread number is also in the title of the tab.
+- No search in the conversation list.
 - The origin check relies on the `Origin` header. Browsers cannot fake it, but other programs can, so it stops other
   websites and not scripts. Visitor tokens and rate limits cover that case.
 - If Redis is down, rate limits and login lockout are not enforced until it returns.
