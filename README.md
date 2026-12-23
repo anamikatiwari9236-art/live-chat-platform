@@ -52,7 +52,7 @@ start to use something else.
 | `backend/app/models`, `schemas`, `core` | Tables, request and response bodies, configuration and security |
 | `backend/app/worker.py` | Celery job for transcript emails |
 | `backend/migrations` | Alembic migrations |
-| `dashboard` | React app; the role decides which pages are shown |
+| `dashboard` | React app; the role decides which pages are shown. `styles.css` holds the design tokens, `components/ui.jsx` the shared components |
 | `widget`, `demo` | `widget.js` and the demo website |
 | `infra/nginx` | Load balancer |
 | `loadtest` | Locust scenario, result verification, fairness check |
