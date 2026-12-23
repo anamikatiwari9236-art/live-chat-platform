@@ -1,0 +1,249 @@
+"""Request and response bodies for the staff API."""
+import re
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+from pydantic import (
+    AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator,
+)
+
+from app.core.config import get_settings
+
+Role = Literal["admin", "agent"]
+Availability = Literal["online", "busy", "offline"]
+Status = Literal["open", "pending", "resolved"]
+FieldType = Literal["text", "email", "phone", "dropdown", "textarea"]
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Password = Annotated[str, StringConstraints(min_length=10, max_length=128)]
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
+
+
+def _no_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("must not contain NUL characters")
+    return value
+
+
+MessageBody = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=get_settings().max_message_length),
+    AfterValidator(_no_nul),
+]
+
+
+def normalise_origin(value: str) -> str:
+    """Accept exactly scheme://host[:port], the form browsers send in the Origin header."""
+    parts = urlsplit(value.strip().lower().rstrip("/"))
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("must look like https://example.com")
+    if parts.path or parts.query or parts.fragment or parts.username or "*" in parts.netloc:
+        raise ValueError("must contain only a scheme, host and optional port")
+    default_port = {"http": 80, "https": 443}[parts.scheme]
+    if parts.port and parts.port != default_port:
+        return f"{parts.scheme}://{parts.hostname}:{parts.port}"
+    return f"{parts.scheme}://{parts.hostname}"
+
+
+def _http_url(value: str) -> str:
+    if not re.match(r"^https?://[^\s/]+", value):
+        raise ValueError("must start with http:// or https://")
+    return value
+
+
+class Body(BaseModel):
+    """Unknown fields are rejected, so extra keys such as "role" cannot slip through."""
+    model_config = ConfigDict(extra="forbid")
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- auth and users ---
+
+class LoginIn(Body):
+    email: Email
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class UserOut(Out):
+    id: uuid.UUID
+    email: str
+    name: str
+    role: Role
+    is_active: bool
+    all_inboxes: bool
+    availability: Availability
+    max_open_chats: int
+
+
+class LoginOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class AvailabilityIn(Body):
+    availability: Availability
+
+
+class AgentCreate(Body):
+    email: Email
+    name: Name
+    password: Password
+    role: Role = "agent"
+    all_inboxes: bool = False
+    inbox_ids: list[uuid.UUID] = Field(default=[], max_length=500)
+    max_open_chats: int = Field(default_factory=lambda: get_settings().default_max_open_chats, ge=1, le=10000)
+
+
+class AgentUpdate(Body):
+    """Only the fields that are sent are changed."""
+    email: Email | None = None
+    name: Name | None = None
+    password: Password | None = None
+    is_active: bool | None = None
+    all_inboxes: bool | None = None
+    inbox_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
+    max_open_chats: int | None = Field(default=None, ge=1, le=10000)
+
+
+class AgentOut(UserOut):
+    inbox_ids: list[uuid.UUID]
+
+
+class StaffRef(Out):
+    id: uuid.UUID
+    name: str
+    role: Role
+    availability: Availability
+
+
+# --- inboxes ---
+
+class InboxIn(Body):
+    name: Name
+    website_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500), AfterValidator(_http_url)]
+    allowed_origins: list[Annotated[str, AfterValidator(normalise_origin)]] = Field(min_length=1, max_length=50)
+    greeting: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = "Hi! How can we help?"
+    theme_color: Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")] = "#1f6feb"
+    auto_assign: bool = True
+    is_enabled: bool = True
+
+
+class InboxRef(Out):
+    id: uuid.UUID
+    name: str
+
+
+class InboxOut(Out):
+    id: uuid.UUID
+    name: str
+    website_url: str
+    allowed_origins: list[str]
+    greeting: str
+    theme_color: str
+    auto_assign: bool
+    is_enabled: bool
+    widget_key: str
+    prechat_enabled: bool
+    snippet: str
+
+
+class PrechatFieldIn(Body):
+    # Sent for fields that already exist, so their id stays the same after an edit.
+    id: uuid.UUID | None = None
+    label: Name
+    type: FieldType
+    required: bool = False
+    options: list[Name] = Field(default=[], max_length=50)
+
+    @model_validator(mode="after")
+    def check_options(self):
+        if self.type == "dropdown" and not self.options:
+            raise ValueError("a dropdown needs at least one option")
+        if self.type != "dropdown":
+            self.options = []
+        return self
+
+
+class PrechatFormIn(Body):
+    """The whole form. Fields are stored in the order given."""
+    enabled: bool
+    fields: list[PrechatFieldIn] = Field(max_length=30)
+
+
+class PrechatFieldOut(Out):
+    id: uuid.UUID
+    label: str
+    type: FieldType
+    required: bool
+    options: list[str]
+
+
+class PrechatFormOut(BaseModel):
+    enabled: bool
+    fields: list[PrechatFieldOut]
+
+
+# --- conversations ---
+
+class ConversationOut(Out):
+    id: uuid.UUID
+    inbox: InboxRef
+    status: Status
+    assignee: StaffRef | None
+    visitor_name: str
+    visitor_email: str | None
+    last_message_preview: str
+    last_activity_at: datetime
+    last_seq: int
+    unread_staff: int
+    created_at: datetime
+
+
+class VisitorOut(Out):
+    id: uuid.UUID
+    user_agent: str
+    page_url: str
+    ip: str
+    created_at: datetime
+
+
+class ConversationDetail(ConversationOut):
+    prechat_answers: list[dict]
+    visitor: VisitorOut
+
+
+class MessageOut(Out):
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    seq: int
+    kind: Literal["message", "note", "event"]
+    sender_type: Literal["visitor", "staff", "system"]
+    sender_id: uuid.UUID | None
+    sender_name: str
+    event_type: str | None
+    body: str
+    created_at: datetime
+
+
+class MessageIn(Body):
+    client_id: uuid.UUID
+    body: MessageBody
+
+
+class StaffMessageIn(MessageIn):
+    kind: Literal["message", "note"] = "message"
+
+
+class TransferIn(Body):
+    target_id: uuid.UUID
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_no_nul)] = ""
+
+
+class StatusIn(Body):
+    status: Status

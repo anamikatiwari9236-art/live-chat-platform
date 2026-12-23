@@ -1,0 +1,137 @@
+"""Conversation lifecycle: start, transfer, change status, mark read."""
+import uuid
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import bad_request, conflict, not_found
+from app.models import Conversation, Inbox, Transcript, User, Visitor
+from app.realtime import events
+from app.services.access import can_access
+from app.services.assignment import assign_next, lock_assignments, process_queue
+from app.services.messages import get_for_staff
+from app.services.prechat import visitor_identity
+from app.services.timeline import add_event, add_note
+from app.services.transcripts import enqueue_transcript
+
+
+async def start_conversation(db: AsyncSession, inbox: Inbox, visitor: Visitor,
+                             answers: list[dict]) -> Conversation:
+    """Create and assign in one transaction. Repeating the call returns the active conversation."""
+    await lock_assignments(db)
+    existing = await db.scalar(select(Conversation).where(
+        Conversation.visitor_id == visitor.id, Conversation.status != "resolved"
+    ))
+    if existing:
+        return existing
+    name, email = visitor_identity(answers)
+    conversation = Conversation(
+        id=uuid.uuid4(), inbox=inbox, visitor=visitor, assignee=None, status="open",
+        prechat_answers=answers, visitor_name=name, visitor_email=email, last_seq=0,
+        last_message_preview="", unread_staff=0, unread_visitor=0, resolution_no=0,
+    )
+    db.add(conversation)
+    await db.flush()
+    event = await assign_next(db, conversation) if inbox.auto_assign else None
+    await db.commit()
+    await events.conversation_updated(conversation)
+    if event:
+        await events.message_created(conversation, event)
+    return conversation
+
+
+async def transfer(db: AsyncSession, user: User, conversation_id: uuid.UUID,
+                   target_id: uuid.UUID, note: str) -> Conversation:
+    """Give the conversation to another staff member. With no current owner it is an assignment."""
+    await lock_assignments(db)
+    conversation = await get_for_staff(db, user, conversation_id, lock=True)
+    if conversation.status == "resolved":
+        raise conflict("Reopen the conversation before transferring it")
+    target = await db.get(User, target_id, populate_existing=True)
+    if target is None or not target.is_active:
+        raise not_found("Staff member")
+    if not await can_access(db, target, conversation.inbox_id):
+        raise bad_request(f"{target.name} does not have access to this inbox")
+    if conversation.assignee_id == target.id:
+        raise bad_request(f"The conversation is already assigned to {target.name}")
+
+    previous = conversation.assignee
+    if previous:
+        kind, text = "transferred", f"{user.name} transferred from {previous.name} to {target.name}"
+    else:
+        kind, text = "assigned", f"{user.name} assigned to {target.name}"
+    conversation.assignee = target
+    rows = [add_event(db, conversation, kind, text, user)]
+    if note:
+        rows.append(add_note(db, conversation, user, note))
+    await db.commit()
+    await events.conversation_updated(conversation)
+    for row in rows:
+        await events.message_created(conversation, row)
+    await process_queue()  # the previous owner may have room again
+    return conversation
+
+
+async def set_status(db: AsyncSession, user: User, conversation_id: uuid.UUID,
+                     status: str) -> Conversation:
+    await lock_assignments(db)
+    conversation = await get_for_staff(db, user, conversation_id, lock=True)
+    if conversation.status == status:
+        return conversation
+
+    transcript = None
+    if status == "resolved":
+        conversation.resolution_no += 1
+        event = add_event(db, conversation, "resolved", f"{user.name} resolved the conversation", user)
+        if conversation.visitor_email:
+            transcript = Transcript(
+                id=uuid.uuid4(), conversation_id=conversation.id, to_email=conversation.visitor_email,
+                resolution_no=conversation.resolution_no, up_to_seq=conversation.last_seq,
+            )
+            db.add(transcript)
+    elif conversation.status == "resolved":
+        await _check_can_reopen(db, conversation)
+        event = add_event(db, conversation, "reopened", f"{user.name} reopened the conversation", user)
+    else:
+        event = add_event(db, conversation, status, f"{user.name} marked the conversation {status}", user)
+
+    conversation.status = status
+    await db.commit()
+    await events.conversation_updated(conversation)
+    await events.message_created(conversation, event)
+    await events.visitor_status(conversation)
+    if transcript:
+        await enqueue_transcript(transcript.id)
+    await process_queue()
+    return conversation
+
+
+async def _check_can_reopen(db: AsyncSession, conversation: Conversation) -> None:
+    newer = await db.scalar(select(Conversation.id).where(
+        Conversation.visitor_id == conversation.visitor_id, Conversation.status != "resolved"
+    ))
+    if newer:
+        raise conflict("This visitor already has a newer active conversation")
+    owner = conversation.assignee
+    if owner and not (owner.is_active and await can_access(db, owner, conversation.inbox_id)):
+        conversation.assignee = None  # goes back to the queue
+
+
+async def mark_read_by_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID) -> None:
+    conversation = await get_for_staff(db, user, conversation_id)
+    if conversation.unread_staff == 0:
+        return
+    await db.execute(update(Conversation).where(Conversation.id == conversation_id).values(unread_staff=0))
+    await db.commit()
+    conversation.unread_staff = 0
+    await events.conversation_updated(conversation)
+
+
+async def mark_read_by_visitor(db: AsyncSession, conversation_id: uuid.UUID) -> None:
+    """Only called for the conversation the visitor's socket was authorised for."""
+    await db.execute(
+        update(Conversation)
+        .where(Conversation.id == conversation_id, Conversation.unread_visitor > 0)
+        .values(unread_visitor=0)
+    )
+    await db.commit()

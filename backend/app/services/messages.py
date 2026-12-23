@@ -1,0 +1,101 @@
+"""Send and read messages."""
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+
+from app.core.errors import conflict, forbidden, not_found
+from app.models import Conversation, Message, User
+from app.realtime import events
+from app.services.access import can_access
+from app.services.timeline import add_event, add_message, add_note
+
+PAGE_SIZE = 200
+
+
+async def _find_sent(db: AsyncSession, conversation_id: uuid.UUID, sender_type: str,
+                     client_id: uuid.UUID) -> Message | None:
+    return await db.scalar(select(Message).where(
+        Message.conversation_id == conversation_id,
+        Message.sender_type == sender_type,
+        Message.client_id == client_id,
+    ))
+
+
+async def send_as_visitor(db: AsyncSession, visitor_id: uuid.UUID, conversation_id: uuid.UUID,
+                          body: str, client_id: uuid.UUID) -> Message:
+    """Store a visitor message, then announce it. A retry returns the row already stored."""
+    conversation = await db.scalar(
+        select(Conversation)
+        .where(Conversation.id == conversation_id, Conversation.visitor_id == visitor_id)
+        .with_for_update()
+    )
+    if conversation is None:
+        raise not_found("Conversation")
+    message = await _find_sent(db, conversation_id, "visitor", client_id)
+    if message is None:
+        if conversation.status == "resolved":
+            raise conflict("This conversation has ended")
+        message = add_message(db, conversation, body, client_id)
+    await db.commit()
+    # Also announced on a retry: the first attempt may have died between commit and publish.
+    await events.message_created(conversation, message)
+    return message
+
+
+async def send_as_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID, body: str,
+                        client_id: uuid.UUID, kind: str) -> Message:
+    conversation = await get_for_staff(db, user, conversation_id, lock=True)
+    message = await _find_sent(db, conversation_id, "staff", client_id)
+    new_replier_event = None
+    if message is None:
+        if kind == "note":
+            message = add_note(db, conversation, user, body, client_id)
+        else:
+            if conversation.status == "resolved":
+                raise conflict("Reopen the conversation before replying")
+            expected = conversation.last_replier_id or conversation.assignee_id
+            if expected and expected != user.id:
+                new_replier_event = add_event(
+                    db, conversation, "replier_changed", f"{user.name} started replying", user
+                )
+            conversation.last_replier_id = user.id
+            message = add_message(db, conversation, body, client_id, author=user)
+    await db.commit()
+    if new_replier_event:
+        await events.message_created(conversation, new_replier_event)
+    await events.message_created(conversation, message)
+    return message
+
+
+async def get_for_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID,
+                        lock: bool = False) -> Conversation:
+    """Load a conversation, or raise 404 if it is missing and 403 if the user has no access."""
+    query = (
+        select(Conversation)
+        .where(Conversation.id == conversation_id)
+        .options(
+            joinedload(Conversation.inbox),
+            joinedload(Conversation.assignee),
+            joinedload(Conversation.visitor),
+        )
+        .execution_options(populate_existing=True)
+    )
+    if lock:
+        query = query.with_for_update(of=Conversation)
+    conversation = await db.scalar(query)
+    if conversation is None:
+        raise not_found("Conversation")
+    if not await can_access(db, user, conversation.inbox_id):
+        raise forbidden("You do not have access to this inbox")
+    return conversation
+
+
+async def list_messages(db: AsyncSession, conversation_id: uuid.UUID, after: int,
+                        visitor_view: bool) -> list[Message]:
+    """One page in order. Callers check access first; visitors never get notes or events."""
+    query = select(Message).where(Message.conversation_id == conversation_id, Message.seq > after)
+    if visitor_view:
+        query = query.where(Message.kind == "message")
+    return list(await db.scalars(query.order_by(Message.seq).limit(PAGE_SIZE)))
