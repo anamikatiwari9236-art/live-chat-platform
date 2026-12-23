@@ -22,6 +22,7 @@
   var status = 'open';
   var unread = 0;
   var isOpen = false;
+  var followNext = false;        // scroll to the end at the next drawing, for example after sending
   var ui = {};
 
   function load() {
@@ -88,6 +89,7 @@
   }
 
   // ---------- WebSocket ----------
+  var catchingUp = false;        // asking for messages missed while the server's event link was down
   var socket = null, ready = false, retries = 0, reconnectTimer, pingTimer, pongTimer, ackTimer;
 
   function connect() {
@@ -131,11 +133,14 @@
     var data = frame.data;
     switch (frame.type) {
       case 'ready':
-        ready = true; retries = 0; status = data.status; unread = data.unread;
+        ready = true; catchingUp = false; retries = 0; status = data.status; unread = data.unread;
         showConnection(true); render(); markRead(); flushOutbox();
         break;
       case 'messages.sync':
-        data.messages.forEach(store); render();
+        var missed = data.messages.filter(store).filter(function (m) { return m.sender_type === 'staff'; }).length;
+        if (catchingUp) { unread += missed; markRead(); } // otherwise "ready" already had the number
+        if (!data.has_more) catchingUp = false;
+        render();
         break;
       case 'message.created':
         var isNew = store(data);
@@ -154,7 +159,7 @@
         status = data.status; render();
         break;
       case 'typing': showTyping(data.is_typing); break;
-      case 'resync': send({ type: 'sync', after: Math.max(0, lastSeq() - SYNC_OVERLAP) }); break;
+      case 'resync': catchingUp = true; send({ type: 'sync', after: Math.max(0, lastSeq() - SYNC_OVERLAP) }); break;
       case 'pong': clearTimeout(pongTimer); break;
     }
   }
@@ -179,7 +184,7 @@
     save();
   }
   function markRead() {
-    if (isOpen && unread) { unread = 0; send({ type: 'read' }); }
+    if (isOpen && !document.hidden && unread) { unread = 0; send({ type: 'read' }); }
   }
 
   function forgetConversation(dropToken) {
@@ -296,6 +301,7 @@
   async function toggle() {
     isOpen = !isOpen;
     ui.panel.hidden = !isOpen;
+    followNext = isOpen;
     render();
     if (!isOpen) return ui.launcher.focus();
     ui.close.focus();
@@ -431,8 +437,21 @@
         }
       }));
     }
-    ui.body.replaceChildren.apply(ui.body, nodes);
-    ui.body.scrollTop = ui.body.scrollHeight;
+    show(nodes);
+  }
+
+  // Changes only what is different, so a screen reader reads just the new message. The list follows
+  // the newest message unless the visitor has scrolled up to read older ones.
+  function show(nodes) {
+    var atEnd = ui.body.scrollHeight - ui.body.scrollTop - ui.body.clientHeight < 80;
+    nodes.forEach(function (node, i) {
+      var old = ui.body.childNodes[i];
+      if (!old) ui.body.append(node);
+      else if (!old.isEqualNode(node)) old.replaceWith(node);
+    });
+    while (ui.body.childNodes.length > nodes.length) ui.body.lastChild.remove();
+    if (atEnd || followNext) ui.body.scrollTop = ui.body.scrollHeight;
+    followNext = false;
   }
 
   async function submitMessage() {
@@ -446,6 +465,7 @@
     }
     ui.input.value = '';
     saved.outbox.push({ client_id: uuid(), body: body });
+    followNext = true;
     save(); render();
     setTyping(false);
     if (saved.outbox.length === 1) flushOutbox();
@@ -467,6 +487,7 @@
     catch (error) { return console.warn('[livechat] widget not started: this origin may not be allowed'); }
     if (!config.enabled && !saved.conversationId) return;
     build(); render(); connect();
+    document.addEventListener('visibilitychange', markRead); // back in this tab: now it is read
     window.addEventListener('online', function () { if (!socket) connect(); });
     window.addEventListener('offline', function () { if (socket) drop(socket); });
   }
