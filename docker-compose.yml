@@ -1,0 +1,154 @@
+name: livechat
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-livechat}:${POSTGRES_PASSWORD:-livechat}@postgres:5432/${POSTGRES_DB:-livechat}
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  JWT_SECRET: ${JWT_SECRET:-}
+  VISITOR_TOKEN_SECRET: ${VISITOR_TOKEN_SECRET:-}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe-Admin-1}
+  PUBLIC_API_URL: ${PUBLIC_URL:-http://localhost:8088}
+  PUBLIC_WIDGET_URL: ${PUBLIC_URL:-http://localhost:8088}
+  DEMO_ORIGINS: http://localhost:${DEMO_PORT:-8092},http://127.0.0.1:${DEMO_PORT:-8092}
+  DEFAULT_MAX_OPEN_CHATS: ${DEFAULT_MAX_OPEN_CHATS:-500}
+  MAX_MESSAGE_LENGTH: ${MAX_MESSAGE_LENGTH:-4000}
+  LOGIN_PER_MINUTE_PER_IP: ${LOGIN_PER_MINUTE_PER_IP:-100}
+  LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
+  LOGIN_LOCK_SECONDS: ${LOGIN_LOCK_SECONDS:-300}
+  SESSIONS_PER_MINUTE_PER_IP: ${SESSIONS_PER_MINUTE_PER_IP:-1500}
+  MESSAGES_PER_10S_PER_VISITOR: ${MESSAGES_PER_10S_PER_VISITOR:-20}
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-support@example.com}
+
+x-backend: &backend
+  image: livechat-backend
+  networks: [internal]
+  restart: unless-stopped
+  volumes: ["app-secrets:/run/app-secrets"]
+  depends_on: &backend-deps
+    bootstrap: {condition: service_completed_successfully}
+    redis: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
+    interval: 5s
+    timeout: 4s
+    retries: 12
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-livechat}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-livechat}
+      POSTGRES_DB: ${POSTGRES_DB:-livechat}
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    networks: [internal]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis-data:/data"]
+    networks: [internal]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Creates secrets, runs migrations and seeds the admin, then exits.
+  bootstrap:
+    image: livechat-backend
+    build: {context: ./backend, target: runtime}
+    command: ["python", "-m", "app.bootstrap"]
+    environment: *backend-env
+    volumes: ["app-secrets:/run/app-secrets"]
+    networks: [internal]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  backend1:
+    <<: *backend
+    environment: {<<: *backend-env, INSTANCE_NAME: backend1}
+
+  backend2:
+    <<: *backend
+    environment: {<<: *backend-env, INSTANCE_NAME: backend2}
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.worker", "worker", "--loglevel=INFO", "--concurrency=2"]
+    environment: *backend-env
+    healthcheck: {disable: true}
+
+  dashboard:
+    build: ./dashboard
+    networks: [internal]
+    restart: unless-stopped
+
+  widget:
+    build: ./widget
+    networks: [internal]
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.29-alpine
+    volumes: ["./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    ports: ["${APP_PORT:-8088}:80"]
+    networks: [internal]
+    restart: unless-stopped
+    depends_on:
+      backend1: {condition: service_healthy}
+      backend2: {condition: service_healthy}
+      dashboard: {condition: service_started}
+      widget: {condition: service_started}
+
+  # The same page on two ports. Only the first one is an allowed origin of the demo inbox.
+  demo:
+    build: ./demo
+    environment: {PUBLIC_URL: "${PUBLIC_URL:-http://localhost:8088}"}
+    ports:
+      - "${DEMO_PORT:-8092}:80"
+      - "${BLOCKED_DEMO_PORT:-8093}:80"
+    networks: [internal]
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
+    networks: [internal]
+    restart: unless-stopped
+
+  # docker compose run --rm tests
+  tests:
+    profiles: [test]
+    build: {context: ./backend, target: test}
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-livechat}:${POSTGRES_PASSWORD:-livechat}@postgres:5432/livechat_test
+      REDIS_URL: redis://redis:6379/14
+      CELERY_BROKER_URL: redis://redis:6379/15
+      JWT_SECRET: test-only-staff-secret-0123456789abcdef
+      VISITOR_TOKEN_SECRET: test-only-visitor-secret-0123456789abcdef
+      AGENT_OFFLINE_AFTER_SECONDS: 3600
+    networks: [internal]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+networks:
+  internal:
+
+volumes:
+  postgres-data:
+  redis-data:
+  app-secrets:
