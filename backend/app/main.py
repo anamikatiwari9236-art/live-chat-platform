@@ -1,0 +1,44 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Response
+from sqlalchemy import text
+
+from app.api import agents, auth, conversations, inboxes, widget, ws
+from app.api.deps import Db
+from app.api.middleware import WidgetCorsMiddleware
+from app.core.config import get_settings
+from app.core.db import engine
+from app.core.redis import redis
+from app.realtime.background import run_periodic_tasks
+from app.realtime.hub import hub
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    tasks = [asyncio.create_task(hub.listen()), asyncio.create_task(run_periodic_tasks())]
+    yield
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    await redis.aclose()
+    await engine.dispose()
+
+
+app = FastAPI(title="Live Chat API", version="1.0.0", lifespan=lifespan,
+              docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+app.add_middleware(WidgetCorsMiddleware)
+for module in (auth, agents, inboxes, conversations, widget):
+    app.include_router(module.router, prefix="/api")
+app.include_router(ws.router)
+
+
+@app.get("/api/health", tags=["health"])
+async def health(db: Db, response: Response):
+    """Ready when the database answers. Redis is not required to serve requests."""
+    await db.execute(text("SELECT 1"))
+    response.headers["X-Instance"] = get_settings().instance_name
+    return {"status": "ok"}
