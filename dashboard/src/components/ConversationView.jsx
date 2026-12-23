@@ -56,7 +56,8 @@ export default function ConversationView({ id, user, back }) {
     const isFirst = !conversation;
     Promise.all([api('GET', `/conversations/${id}`), loadMissing()]).then(([loaded, added]) => {
       const unread = added.filter((row) => row.sender_type === 'visitor').slice(-loaded.unread_staff);
-      if (isFirst && loaded.unread_staff > 0) setFirstNew(unread[0]?.seq);
+      // After a page reload this runs twice. The second time nothing is added, so the line stays.
+      if (isFirst && loaded.unread_staff > 0 && unread.length) setFirstNew(unread[0].seq);
       if (!loaded.unread_staff) readSeq.current = lastSeq.current; // nothing to report
       setConversation(loaded);
       setError('');
