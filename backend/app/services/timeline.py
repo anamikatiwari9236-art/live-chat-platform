@@ -37,21 +37,15 @@ def add_note(db: AsyncSession, conversation: Conversation, author: User, body: s
     )
 
 
-def add_message(db: AsyncSession, conversation: Conversation, body: str, client_id: uuid.UUID,
-                author: User | None = None) -> Message:
-    """Add a chat message. Without an author it comes from the visitor."""
+def add_reply(db: AsyncSession, conversation: Conversation, author: User, body: str,
+              client_id: uuid.UUID) -> Message:
+    """Add a staff message. Visitor messages are stored by messages.send_as_visitor."""
     message = _append(
-        db, conversation, kind="message", body=body, client_id=client_id,
-        sender_type="staff" if author else "visitor",
-        sender_id=author.id if author else None,
-        sender_name=author.name if author else conversation.visitor_name,
+        db, conversation, kind="message", sender_type="staff", sender_id=author.id,
+        sender_name=author.name, body=body, client_id=client_id,
     )
     conversation.last_message_preview = body[:120]
     conversation.last_activity_at = message.created_at
-    if author:
-        conversation.unread_visitor += 1
-        conversation.unread_staff = 0
-    else:
-        conversation.unread_staff += 1
-        conversation.unread_visitor = 0
+    conversation.unread_visitor += 1
+    conversation.unread_staff = 0
     return message

@@ -1,7 +1,9 @@
 """Send and read messages."""
 import uuid
+from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -9,7 +11,7 @@ from app.core.errors import conflict, forbidden, not_found
 from app.models import Conversation, Message, User
 from app.realtime import events
 from app.services.access import can_access
-from app.services.timeline import add_event, add_message, add_note
+from app.services.timeline import add_event, add_note, add_reply
 
 PAGE_SIZE = 200
 
@@ -25,20 +27,42 @@ async def _find_sent(db: AsyncSession, conversation_id: uuid.UUID, sender_type: 
 
 async def send_as_visitor(db: AsyncSession, visitor_id: uuid.UUID, conversation_id: uuid.UUID,
                           body: str, client_id: uuid.UUID) -> Message:
-    """Store a visitor message, then announce it. A retry returns the row already stored."""
+    """Store a visitor message, then announce it. A retry returns the row already stored.
+
+    This is the busiest path in the system, so it takes two statements. The UPDATE checks
+    ownership and status, locks the row and takes the next seq. If the INSERT then hits the unique
+    client_id, the rollback also gives the seq back.
+    """
+    now = datetime.now(timezone.utc)
+    is_own = (Conversation.id == conversation_id, Conversation.visitor_id == visitor_id)
     conversation = await db.scalar(
-        select(Conversation)
-        .where(Conversation.id == conversation_id, Conversation.visitor_id == visitor_id)
-        .with_for_update()
+        update(Conversation)
+        .where(*is_own, Conversation.status != "resolved")
+        .values(last_seq=Conversation.last_seq + 1, unread_staff=Conversation.unread_staff + 1,
+                unread_visitor=0, last_message_preview=body[:120], last_activity_at=now)
+        .returning(Conversation)
+        .execution_options(synchronize_session=False)
     )
-    if conversation is None:
-        raise not_found("Conversation")
-    message = await _find_sent(db, conversation_id, "visitor", client_id)
-    if message is None:
-        if conversation.status == "resolved":
+    message = None
+    if conversation:
+        message = Message(
+            id=uuid.uuid4(), conversation_id=conversation_id, seq=conversation.last_seq, kind="message",
+            sender_type="visitor", sender_name=conversation.visitor_name, body=body,
+            client_id=client_id, created_at=now,
+        )
+        db.add(message)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            message = None
+    if message is None:  # a retry, a conversation that has ended, or not theirs
+        conversation = await db.scalar(select(Conversation).where(*is_own))
+        if conversation is None:
+            raise not_found("Conversation")
+        message = await _find_sent(db, conversation_id, "visitor", client_id)
+        if message is None:
             raise conflict("This conversation has ended")
-        message = add_message(db, conversation, body, client_id)
-    await db.commit()
     # Also announced on a retry: the first attempt may have died between commit and publish.
     await events.message_created(conversation, message)
     return message
@@ -61,7 +85,7 @@ async def send_as_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID
                     db, conversation, "replier_changed", f"{user.name} started replying", user
                 )
             conversation.last_replier_id = user.id
-            message = add_message(db, conversation, body, client_id, author=user)
+            message = add_reply(db, conversation, user, body, client_id)
     await db.commit()
     if new_replier_event:
         await events.message_created(conversation, new_replier_event)
