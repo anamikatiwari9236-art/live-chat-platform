@@ -23,10 +23,8 @@ from app.services.prechat import PrechatError, validate_answers
 router = APIRouter(prefix="/widget", tags=["widget"])
 
 
-async def _inbox_by_key(db: Db, request: Request, widget_key: str) -> Inbox:
-    inbox = await db.scalar(
-        select(Inbox).where(Inbox.widget_key == widget_key).options(selectinload(Inbox.fields))
-    )
+async def _inbox_by_key(db: Db, request: Request, widget_key: str, *options) -> Inbox:
+    inbox = await db.scalar(select(Inbox).where(Inbox.widget_key == widget_key).options(*options))
     if inbox is None:
         raise not_found("Widget")
     check_origin(request, inbox)
@@ -40,7 +38,7 @@ def _check_enabled(inbox: Inbox) -> None:
 
 @router.get("/config", response_model=WidgetConfigOut)
 async def get_config(request: Request, db: Db, key: Annotated[str, Query(max_length=64)]):
-    inbox = await _inbox_by_key(db, request, key)
+    inbox = await _inbox_by_key(db, request, key, selectinload(Inbox.fields))
     fields = inbox.fields if inbox.prechat_enabled else []
     return WidgetConfigOut(
         enabled=inbox.is_enabled, name=inbox.name, greeting=inbox.greeting,
