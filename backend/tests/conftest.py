@@ -41,7 +41,8 @@ def servers():
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)
     processes = [
         subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level", "warning"],
+            [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level", "warning",
+             "--timeout-keep-alive", "75"],
             env={**os.environ, "INSTANCE_NAME": f"test{i}"},
         )
         for i, port in enumerate(PORTS, 1)

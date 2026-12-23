@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     event_channel: str = "livechat:events"
     celery_broker_url: str = "redis://redis:6379/1"
-    db_pool_size: int = 15
+    db_pool_size: int = 10  # per process: 2 instances x 2 workers x (10 + 5) connections
     instance_name: str = "backend"
 
     # Left empty, these are generated once by app.bootstrap and kept in a Docker volume.
