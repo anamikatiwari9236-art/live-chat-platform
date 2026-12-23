@@ -28,7 +28,7 @@ async def list_conversations(
     inbox_id: uuid.UUID | None = None,
     status: Status | None = None,
     before: datetime | None = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ):
     """Newest activity first. For the next page pass the last item's `last_activity_at` as `before`."""
     if inbox_id and not await can_access(db, user, inbox_id):

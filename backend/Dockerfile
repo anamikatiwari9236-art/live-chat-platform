@@ -11,7 +11,7 @@ FROM base AS test
 USER root
 RUN pip install --no-cache-dir -r requirements-dev.txt
 USER app
-CMD ["pytest", "-q", "-p", "no:cacheprovider"]
+CMD ["pytest", "-q", "-n", "4", "--dist", "worksteal", "-p", "no:cacheprovider"]
 
 FROM base AS runtime
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header"]

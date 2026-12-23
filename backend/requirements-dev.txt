@@ -3,3 +3,4 @@ pytest>=8.3,<9
 pytest-asyncio>=0.24,<1
 httpx>=0.27,<1
 websockets>=13,<16
+pytest-xdist>=3.6,<4
