@@ -7,13 +7,45 @@
   <!-- The snippet exactly as the dashboard shows it -->
   <script src="http://localhost:8088/widget.js" data-widget-key="demo-widget-key" data-api-url="http://localhost:8088" async></script>
   <style>
-    body { font: 17px/1.6 Georgia, serif; max-width: 640px; margin: 60px auto; padding: 0 20px; color: #234; }
-    code { background: #eef; padding: 2px 5px; }
+    /* Deliberately different from the widget's styles, which must not be affected by them. */
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 18px/1.6 Georgia, serif; color: #22301f; background: #f7f4ea; }
+    header, main { max-width: 1080px; margin: auto; padding: 24px; }
+    header { display: flex; justify-content: space-between; font-size: 20px; }
+    header span { font-size: 16px; }
+    .hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: center; padding: 24px 0 48px; }
+    h1 { margin: 0 0 16px; font-size: clamp(36px, 5vw, 58px); line-height: 1.08; font-weight: 400; }
+    p { margin: 0 0 16px; max-width: 34em; }
+    ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin: 0; padding: 0; list-style: none; }
+    li { padding: 0 0 12px; } li svg { width: 100%; background: #e6ead2; } li b { display: block; margin-top: 10px; font-size: 20px; font-weight: 400; }
+    .note { margin-top: 48px; padding: 20px 24px; background: #fff; font-size: 16px; } .note p:last-child { margin: 0; }
+    @media (max-width: 700px) { .hero, ul { grid-template-columns: 1fr; } .hero svg { max-width: 320px; } }
   </style>
 </head>
 <body>
-  <h1>Acme Plants</h1>
-  <p>A plain HTML page with no framework. The chat button in the corner comes from one script tag in the page head.</p>
-  <p>This page is served on two ports. On <code>8092</code> the widget works. On <code>8093</code> the server refuses it, because that origin is not on the inbox's allowlist.</p>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="leafy" viewBox="0 0 200 200"><g fill="#3f6b3a"><path d="M100 140C60 130 40 90 44 50c34 8 56 40 56 90Z"/><path d="M100 140c40-10 60-50 56-90-34 8-56 40-56 90Z" fill="#558a4b"/><path d="M100 140C84 100 88 56 100 26c12 30 16 74 0 114Z" fill="#6ba35c"/></g><path d="M66 136h68l-8 46H74Z" fill="#b9603a"/><path d="M62 130h76v14H62Z" fill="#cf7650"/></symbol>
+    <symbol id="snake" viewBox="0 0 200 200"><path d="M84 140C70 100 74 60 66 30c22 24 30 70 30 110Z" fill="#558a4b"/><path d="M116 140c14-36 8-70 22-98-26 18-36 58-36 98Z" fill="#3f6b3a"/><path d="M94 140C90 96 96 52 104 18c8 36 10 82 4 122Z" fill="#6ba35c"/><path d="M66 136h68v46H66Z" fill="#e9e2cf"/><path d="M66 136h68v10H66Z" fill="#d8cfb6"/></symbol>
+    <symbol id="cactus" viewBox="0 0 200 200"><path d="M82 140V62a18 18 0 0 1 36 0v78Z" fill="#558a4b"/><path d="M82 112H70a14 14 0 0 1-14-14V84a8 8 0 0 1 16 0v10h10ZM118 98h12a14 14 0 0 0 14-14V72a8 8 0 0 0-16 0v10h-10Z" fill="#3f6b3a"/><circle cx="100" cy="42" r="9" fill="#d9788f"/><path d="M68 136h64l-7 46H75Z" fill="#3d5a73"/><path d="M64 130h72v12H64Z" fill="#517391"/></symbol>
+  </svg>
+  <header>Acme Plants <span>Demo website</span></header>
+  <main>
+    <div class="hero">
+      <div>
+        <h1>House plants that forgive you</h1>
+        <p>Easy plants for busy homes. Not sure which one suits your window? Ask us in the chat, in the corner of this page.</p>
+      </div>
+      <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96" fill="#dfe5c6"/><use href="#leafy"/></svg>
+    </div>
+    <ul>
+      <li><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#snake"/></svg><b>Snake plant</b>Fine in low light</li>
+      <li><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#cactus"/></svg><b>Cactus</b>Water it once a month</li>
+      <li><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#leafy"/></svg><b>Rubber plant</b>Likes a bright corner</li>
+    </ul>
+    <div class="note">
+      <p><strong>About this demo.</strong> This is a plain HTML page with no framework. The chat button comes from one script tag in the page head.</p>
+      <p>The page is served on two ports. On 8092 the chat works. On 8093 the server refuses it, because that origin is not on the inbox's allowlist.</p>
+    </div>
+  </main>
 </body>
 </html>
