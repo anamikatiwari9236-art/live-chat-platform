@@ -49,7 +49,7 @@ export const Brand = () => <div className="brand"><i aria-hidden="true" /><span>
 
 const TONES = ['mint', 'coral', 'violet', 'amber', 'sky', 'green'];
 
-/* Initials on one of six tones. The same name always gets the same tone. `size`: small, large or nothing. */
+/* Initials on one of six tones. The same name always gets the same tone. `size`: small, big or nothing. */
 export function Avatar({ name, size = '' }) {
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0].toUpperCase()).join('');
   const sum = [...name].reduce((total, char) => total + char.codePointAt(0), 0);

@@ -106,10 +106,14 @@ export default function ConversationView({ id, user, back }) {
   const backButton = <IconButton icon="back" label="Back to the list" className="only-phone" onClick={() => navigate(back)} />;
   if (!conversation) {
     return (
-      <section className="conversation">
-        <div className="conversation-head">{backButton}</div>
-        {error ? <Empty icon="info" title="Cannot open this chat">{error}</Empty> : <Loading />}
-      </section>
+      <>
+        <section className="conversation">
+          <div className="conversation-head">{backButton}</div>
+          {error ? <Empty icon="info" title="Cannot open this chat">{error}</Empty> : <Loading />}
+        </section>
+        {/* Keeps the place of the details, so that the chat does not jump when it appears. */}
+        {!error && <div className="details" aria-hidden="true"><div className="details-head" /></div>}
+      </>
     );
   }
 
