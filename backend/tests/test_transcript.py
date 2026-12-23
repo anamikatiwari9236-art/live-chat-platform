@@ -1,4 +1,7 @@
+import os
+
 import pytest
+import redis
 
 from app import worker
 
@@ -33,6 +36,13 @@ async def resolved_chat(api, sql) -> str:
     rows = sql("SELECT id FROM transcripts WHERE conversation_id = %s", chat.id)
     assert len(rows) == 1
     return str(rows[0][0])
+
+
+async def test_resolving_puts_the_job_on_the_broker(api, sql):
+    """Uses the real broker: a failed enqueue is only logged, so nothing else would notice."""
+    transcript_id = await resolved_chat(api, sql)
+    jobs = redis.Redis.from_url(os.environ["CELERY_BROKER_URL"], decode_responses=True).lrange("celery", 0, -1)
+    assert len(jobs) == 1 and transcript_id in jobs[0]
 
 
 async def test_transcript_is_sent_once_without_internal_notes(api, sql, outbox):

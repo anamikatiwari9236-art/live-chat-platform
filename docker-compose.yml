@@ -89,7 +89,12 @@ services:
     <<: *backend
     command: ["celery", "-A", "app.worker", "worker", "--loglevel=INFO", "--concurrency=2"]
     environment: *backend-env
-    healthcheck: {disable: true}
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker inspect ping -d celery@$$HOSTNAME"]
+      interval: 30s
+      timeout: 15s
+      start_period: 20s
+      retries: 3
 
   dashboard:
     build: ./dashboard
@@ -144,6 +149,25 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+
+  # docker compose run --rm loadtest sh run.sh smoke 90s
+  loadtest:
+    profiles: [loadtest]
+    build: ./loadtest
+    volumes: ["./loadtest:/loadtest"]
+    environment:
+      TARGET: http://nginx
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe-Admin-1}
+      DATABASE_DSN: postgresql://${POSTGRES_USER:-livechat}:${POSTGRES_PASSWORD:-livechat}@postgres:5432/${POSTGRES_DB:-livechat}
+      VISITORS: ${VISITORS:-1000}
+      AGENTS: ${AGENTS:-50}
+      MESSAGES_PER_SECOND: ${MESSAGES_PER_SECOND:-200}
+      NEW_CHATS_PER_SECOND: ${NEW_CHATS_PER_SECOND:-20}
+      SPAWN_RATE: ${SPAWN_RATE:-20}
+      RAMP_SECONDS: ${RAMP_SECONDS:-55}
+    ulimits: {nofile: 65536}
+    networks: [internal]
 
 networks:
   internal:

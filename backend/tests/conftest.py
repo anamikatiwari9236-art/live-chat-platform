@@ -14,6 +14,7 @@ BASE_DB_URL = os.environ["DATABASE_URL"]
 os.environ.update(
     DATABASE_URL=f"{BASE_DB_URL}_{WORKER}",
     REDIS_URL=os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{2 + WORKER}",
+    CELERY_BROKER_URL=os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{8 + WORKER}",
     EVENT_CHANNEL=f"livechat:test:{WORKER}",
     LOGIN_PER_MINUTE_PER_IP="10000",
 )
@@ -24,6 +25,7 @@ import pytest  # noqa: E402
 import redis as redis_sync  # noqa: E402
 
 from app.core.security import create_staff_token, hash_password  # noqa: E402
+from app.services.assignment import ASSIGNMENT_LOCK  # noqa: E402
 from tests.helpers import ADMIN_ID, ADMIN_PASSWORD, Api  # noqa: E402
 
 PORTS = (9100 + WORKER * 2, 9101 + WORKER * 2)
@@ -84,8 +86,11 @@ def sql():
 @pytest.fixture
 async def api(servers, admin_hash, sql):
     """An empty system with one admin, and a client for both instances."""
-    sql("TRUNCATE users, inboxes CASCADE")
-    redis_sync.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
+    # Under the assignment lock, so it cannot deadlock with the queue sweep of a running server.
+    sql(f"DO $$ BEGIN PERFORM pg_advisory_xact_lock({ASSIGNMENT_LOCK});"
+        " TRUNCATE users, inboxes CASCADE; END $$")
+    for url in ("REDIS_URL", "CELERY_BROKER_URL"):
+        redis_sync.Redis.from_url(os.environ[url]).flushdb()
     sql(
         "INSERT INTO users (id, email, name, password_hash, role, is_active, all_inboxes, availability,"
         " max_open_chats, token_version, last_assigned_no)"
