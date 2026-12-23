@@ -34,8 +34,8 @@ x-backend: &backend
     redis: {condition: service_healthy}
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
-    interval: 5s
-    timeout: 4s
+    interval: 10s
+    timeout: 5s
     retries: 12
 
 services:
@@ -91,8 +91,8 @@ services:
     environment: *backend-env
     healthcheck:
       test: ["CMD-SHELL", "celery -A app.worker inspect ping -d celery@$$HOSTNAME"]
-      interval: 30s
-      timeout: 15s
+      interval: 120s  # each check starts a Celery process
+      timeout: 30s
       start_period: 20s
       retries: 3
 
