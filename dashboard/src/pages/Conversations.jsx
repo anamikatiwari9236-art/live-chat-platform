@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import ConversationView from '../components/ConversationView.jsx';
+import { Avatar, Empty, Loading, StatusPill, Tabs } from '../components/ui.jsx';
+import { ago } from '../format.js';
 import { useSocket, useSocketEvent } from '../socket.jsx';
 
 const VIEWS = { mine: 'Mine', unassigned: 'Unassigned', all: 'All' };
@@ -56,48 +58,61 @@ export default function Conversations({ user }) {
   const change = (setter) => (value) => { setter(value); setLimit(PAGE); };
 
   return (
-    <main className="chats">
-      <aside>
-        <div className="tabs">
-          {Object.entries(VIEWS).map(([key, label]) => (
-            <button key={key} aria-pressed={view === key} onClick={() => change(setView)(key)}>{label}</button>
-          ))}
+    <main className={id ? 'chats has-chat' : 'chats'}>
+      <aside className="list">
+        <div className="list-head">
+          <h1>Conversations</h1>
+          <div className="filters">
+            <select aria-label="Inbox" value={inboxId} onChange={(e) => change(setInboxId)(e.target.value)}>
+              <option value="">All inboxes</option>
+              {inboxes.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+            </select>
+            <select aria-label="Status" value={status} onChange={(e) => change(setStatus)(e.target.value)}>
+              <option value="">Any status</option>
+              <option value="open">Open</option>
+              <option value="pending">Pending</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </div>
+          <Tabs items={VIEWS} value={view} onChange={change(setView)} />
         </div>
-        <div className="filters">
-          <select aria-label="Inbox" value={inboxId} onChange={(e) => change(setInboxId)(e.target.value)}>
-            <option value="">All inboxes</option>
-            {inboxes.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-          </select>
-          <select aria-label="Status" value={status} onChange={(e) => change(setStatus)(e.target.value)}>
-            <option value="">Any status</option>
-            <option value="open">Open</option>
-            <option value="pending">Pending</option>
-            <option value="resolved">Resolved</option>
-          </select>
-        </div>
-        {error && <p className="error">{error}</p>}
-        {items?.length === 0 && <p className="notice">No conversations match these filters.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        {!items && !error && <Loading rows={6} />}
+        {items?.length === 0 && (
+          <Empty icon="chat" title="No conversations here">
+            {view === 'mine' ? 'Chats assigned to you appear here.' : 'New chats from your websites appear here.'}
+          </Empty>
+        )}
         <ul>
           {items?.map((c) => (
             <li key={c.id}>
-              <button className={`chat ${c.id === id ? 'selected' : ''}`} onClick={() => navigate(`/conversations/${c.id}`)}>
-                <span className="row">
-                  <strong>{c.visitor_name}</strong>
-                  {c.unread_staff > 0 && <span className="badge">{c.unread_staff}</span>}
+              <button className="chat" aria-current={c.id === id} onClick={() => navigate(`/conversations/${c.id}`)}>
+                <Avatar name={c.visitor_name} />
+                <span className="chat-text">
+                  <span className="chat-line">
+                    <strong>{c.visitor_name}</strong>
+                    <time>{ago(c.last_activity_at)}</time>
+                  </span>
+                  <span className="chat-line">
+                    <span className="preview">{c.last_message_preview || 'No messages yet'}</span>
+                    {c.unread_staff > 0 && <span className="badge">{c.unread_staff}</span>}
+                  </span>
+                  <span className="chat-line">
+                    <small>{c.inbox.name} · {c.assignee ? c.assignee.name : 'Unassigned'}</small>
+                    {c.status !== 'open' && <StatusPill status={c.status} />}
+                  </span>
                 </span>
-                <span className="preview">{c.last_message_preview || 'No messages yet'}</span>
-                <small>{c.inbox.name} · {c.assignee ? c.assignee.name : 'Unassigned'} · {c.status}</small>
               </button>
             </li>
           ))}
         </ul>
         {items?.length === limit && limit < 500 && (
-          <button onClick={() => setLimit(limit + PAGE)}>Show more</button>
+          <button className="text more" onClick={() => setLimit(limit + PAGE)}>Show more</button>
         )}
       </aside>
       {id
         ? <ConversationView key={id} id={id} user={user} />
-        : <p className="notice">Select a conversation.</p>}
+        : <Empty icon="chat" title="Select a conversation">Pick a chat on the left to read it and reply.</Empty>}
     </main>
   );
 }

@@ -1,3 +1,5 @@
+import { capital } from './format.js';
+
 // HTTP client. The token lives in sessionStorage, so closing the tab signs out.
 const TOKEN_KEY = 'livechat-token';
 
@@ -8,8 +10,12 @@ export const setToken = (token) =>
 function describe(detail) {
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail)) {
-    // FastAPI validation errors: name the field and the reason.
-    return detail.map((e) => `${e.loc.slice(1).join(' ')}: ${e.msg.replace('Value error, ', '')}`).join('. ');
+    // FastAPI validation errors: name the field and the reason, each only once.
+    const lines = detail.map((e) => {
+      const field = e.loc.slice(1).filter((part) => typeof part === 'string').join(' ').replaceAll('_', ' ');
+      return capital(`${field}: ${e.msg.replace('Value error, ', '')}`);
+    });
+    return [...new Set(lines)].join('. ');
   }
   return 'Something went wrong, please try again';
 }

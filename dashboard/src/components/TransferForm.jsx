@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { Field } from './ui.jsx';
 
 /* Assigns an unowned conversation, or transfers it to someone else with an optional note. */
 export default function TransferForm({ conversation, user, onTransfer }) {
@@ -18,21 +19,20 @@ export default function TransferForm({ conversation, user, onTransfer }) {
 
   return (
     <form className="stack" onSubmit={submit}>
-      {owner?.id !== user.id && (
-        <button type="button" onClick={() => onTransfer(user.id, '')}>Assign to me</button>
-      )}
-      <label>
-        {owner ? 'Transfer to' : 'Assign to'}
+      {owner?.id !== user.id && <button type="button" className="tonal" onClick={() => onTransfer(user.id, '')}>Assign to me</button>}
+      <Field label={owner ? 'Transfer to' : 'Assign to'}>
         <select value={target} onChange={(e) => setTarget(e.target.value)} onFocus={load} required>
-          <option value="">Choose…</option>
+          <option value="">Choose a person</option>
           {staff.filter((s) => s.id !== owner?.id).map((s) => (
             <option key={s.id} value={s.id}>{s.name} ({s.role}, {s.availability})</option>
           ))}
         </select>
-      </label>
-      <label>Internal note (optional)
-        <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
+      </Field>
+      {target && (
+        <Field label="Internal note (optional)" hint="Only your team can see this.">
+          <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      )}
       <button disabled={!target}>{owner ? 'Transfer' : 'Assign'}</button>
     </form>
   );

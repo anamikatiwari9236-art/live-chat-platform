@@ -1,16 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, newId } from '../api.js';
+import { browserName, capital, clock, day, fullTime } from '../format.js';
 import { useSocket, useSocketEvent } from '../socket.jsx';
 import TransferForm from './TransferForm.jsx';
+import { Avatar, Empty, Icon, IconButton, Loading, StatusPill, Tabs, useToast } from './ui.jsx';
 
 const PAGE = 200;
-const time = (value) => new Date(value).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+const GROUP_MS = 5 * 60 * 1000; // messages by one person within 5 minutes share one heading
 
 export default function ConversationView({ id, user }) {
   const { connected, epoch, send } = useSocket();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [conversation, setConversation] = useState(null);
   const [rows, setRows] = useState(new Map()); // seq -> timeline row; the key removes duplicates
   const [typing, setTyping] = useState(false);
+  const [showDetails, setShowDetails] = useState(false); // on narrow screens the details are an overlay
   const [error, setError] = useState('');
   const lastSeq = useRef(0); // highest seq up to which nothing is missing
   const bottom = useRef(null);
@@ -61,73 +67,104 @@ export default function ConversationView({ id, user }) {
     }
   });
 
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }); }, [rows]);
+  useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }); }, [rows, Boolean(conversation)]); // also when the page appears after the messages
 
-  async function run(action) {
-    try { setConversation({ ...conversation, ...(await action()) }); setError(''); return true; }
-    catch (e) { setError(e.message); return false; }
+  async function run(action, done) {
+    try {
+      const changed = await action();
+      setConversation((old) => ({ ...old, ...changed }));
+      toast(done);
+      return true;
+    } catch (e) { toast(e.message, 'error'); return false; }
   }
-  const setStatus = (status) => run(() => api('PUT', `/conversations/${id}/status`, { status }));
-  const transfer = (target_id, note) => run(() => api('POST', `/conversations/${id}/transfer`, { target_id, note }));
+  const setStatus = (status) => run(() => api('PUT', `/conversations/${id}/status`, { status }), `Conversation marked as ${status}`);
+  const transfer = (target_id, note) => run(() => api('POST', `/conversations/${id}/transfer`, { target_id, note }), 'Conversation assigned');
 
-  if (!conversation) return <p className={error ? 'notice error' : 'notice'}>{error || 'Loading…'}</p>;
+  const back = <IconButton icon="back" label="Back to the list" className="only-phone" onClick={() => navigate('/conversations')} />;
+  if (!conversation) {
+    return <section className="conversation">{error ? <Empty icon="info" title="Cannot open this conversation">{error}</Empty> : <Loading />}</section>;
+  }
+  const { assignee, visitor, status, visitor_name: name } = conversation;
   const timeline = [...rows.values()].sort((a, b) => a.seq - b.seq);
 
   return (
     <>
       <section className="conversation">
-        <div className="toolbar">
-          <strong>{conversation.visitor_name}</strong>
-          <span className="tag">{conversation.status}</span>
-          <span className="spacer" />
-          {conversation.status === 'open' && <button onClick={() => setStatus('pending')}>Mark pending</button>}
-          {conversation.status === 'pending' && <button onClick={() => setStatus('open')}>Mark open</button>}
-          {conversation.status === 'resolved'
+        <div className="conversation-head">
+          {back}
+          <Avatar name={name} />
+          <div className="conversation-title">
+            <h2>{name}</h2>
+            <small>{conversation.inbox.name} · {assignee ? assignee.name : 'Unassigned'}</small>
+          </div>
+          <StatusPill status={status} />
+          {status === 'open' && <button className="not-phone" onClick={() => setStatus('pending')}>Mark pending</button>}
+          {status === 'pending' && <button className="not-phone" onClick={() => setStatus('open')}>Mark open</button>}
+          {status === 'resolved'
             ? <button className="primary" onClick={() => setStatus('open')}>Reopen</button>
-            : <button className="primary" onClick={() => setStatus('resolved')}>Resolve</button>}
+            : <button className="primary" onClick={() => setStatus('resolved')}><Icon name="check" />Resolve</button>}
+          <IconButton icon="info" label="Details" className="only-narrow" onClick={() => setShowDetails(true)} />
         </div>
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && <div className="banner error" role="alert">{error}</div>}
         <div className="timeline">
-          {timeline.map((row) => <TimelineRow key={row.seq} row={row} />)}
+          {timeline.map((row, i) => <TimelineRow key={row.seq} row={row} previous={timeline[i - 1]} />)}
           <div ref={bottom} />
         </div>
-        <div className="typing">{typing && `${conversation.visitor_name} is typing…`}</div>
-        <Composer id={id} resolved={conversation.status === 'resolved'} onSent={(row) => addRows([row])} />
+        <div className="typing">{typing && `${name} is typing…`}</div>
+        <Composer id={id} resolved={status === 'resolved'} onSent={(row) => addRows([row])} />
       </section>
-      <aside className="details">
-        <h2>Assigned to</h2>
-        <p>{conversation.assignee ? `${conversation.assignee.name} (${conversation.assignee.role})` : 'Nobody yet'}</p>
-        {conversation.status !== 'resolved' && (
-          <TransferForm key={conversation.assignee?.id} conversation={conversation} user={user} onTransfer={transfer} />
+      <aside className={showDetails ? 'details shown' : 'details'}>
+        <div className="details-head only-narrow"><h2>Details</h2><IconButton icon="close" label="Close details" onClick={() => setShowDetails(false)} /></div>
+        {status !== 'resolved' && (
+          <section className="only-phone">
+            <button onClick={() => setStatus(status === 'open' ? 'pending' : 'open')}>{status === 'open' ? 'Mark pending' : 'Mark open'}</button>
+          </section>
         )}
-        <h2>Pre-chat answers</h2>
-        {conversation.prechat_answers.length === 0 && <p>None collected.</p>}
-        <dl>
-          {conversation.prechat_answers.map((a, i) => (
-            <div key={i}><dt>{a.label}</dt><dd>{a.value}</dd></div>
-          ))}
-        </dl>
-        <h2>Visitor</h2>
-        <dl>
-          <div><dt>Inbox</dt><dd>{conversation.inbox.name}</dd></div>
-          <div><dt>Started</dt><dd>{time(conversation.created_at)}</dd></div>
-          <div><dt>Page</dt><dd>{conversation.visitor.page_url || 'Unknown'}</dd></div>
-          <div><dt>IP address</dt><dd>{conversation.visitor.ip}</dd></div>
-          <div><dt>Browser</dt><dd>{conversation.visitor.user_agent || 'Unknown'}</dd></div>
-        </dl>
+        <section>
+          <h2>Assignment</h2>
+          {assignee
+            ? <p className="person"><Avatar name={assignee.name} small /><span><strong>{assignee.name}</strong><small>{capital(assignee.role)}</small></span></p>
+            : <p className="muted">Nobody yet. The next free agent gets this chat.</p>}
+          {status !== 'resolved' && <TransferForm key={assignee?.id} conversation={conversation} user={user} onTransfer={transfer} />}
+        </section>
+        <section>
+          <h2>Pre-chat answers</h2>
+          {conversation.prechat_answers.length === 0 && <p className="muted">None collected.</p>}
+          <dl>{conversation.prechat_answers.map((a, i) => <div key={i}><dt>{a.label}</dt><dd>{a.value}</dd></div>)}</dl>
+        </section>
+        <section>
+          <h2>Visitor</h2>
+          <dl>
+            <div><dt>Started</dt><dd>{fullTime(conversation.created_at)}</dd></div>
+            <div><dt>Page</dt><dd>{visitor.page_url || 'Unknown'}</dd></div>
+            <div><dt>Browser</dt><dd title={visitor.user_agent}>{browserName(visitor.user_agent)}</dd></div>
+            <div><dt>IP address</dt><dd>{visitor.ip}</dd></div>
+          </dl>
+        </section>
       </aside>
     </>
   );
 }
 
 // React escapes text, so markup in a message is shown literally.
-function TimelineRow({ row }) {
-  if (row.kind === 'event') return <div className="event">{row.body} · {time(row.created_at)}</div>;
+function TimelineRow({ row, previous }) {
+  const newDay = !previous || day(previous.created_at) !== day(row.created_at);
+  const grouped = !newDay && previous.kind === row.kind && previous.sender_id === row.sender_id
+    && previous.sender_type === row.sender_type && new Date(row.created_at) - new Date(previous.created_at) < GROUP_MS;
   return (
-    <div className={`message ${row.kind === 'note' ? 'note' : row.sender_type}`}>
-      <small>{row.sender_name}{row.kind === 'note' && ' (internal note)'} · {time(row.created_at)}</small>
-      <p>{row.body}</p>
-    </div>
+    <Fragment>
+      {newDay && <div className="day">{day(row.created_at)}</div>}
+      {row.kind === 'event'
+        ? <div className="event" title={fullTime(row.created_at)}>{row.body} · {clock(row.created_at)}</div>
+        : (
+          <div className={`message ${row.kind === 'note' ? 'note' : row.sender_type}`}>
+            {!grouped && (
+              <small>{row.kind === 'note' && <Icon name="lock" size={14} />}{row.sender_name} · {clock(row.created_at)}{row.kind === 'note' && ' · Internal note'}</small>
+            )}
+            <p title={fullTime(row.created_at)}>{row.body}</p>
+          </div>
+        )}
+    </Fragment>
   );
 }
 
@@ -170,21 +207,20 @@ function Composer({ id, resolved, onSent }) {
 
   const blocked = resolved && kind === 'message';
   return (
-    <form className={`composer ${kind}`} onSubmit={submit}>
-      <div className="tabs">
-        <button type="button" aria-pressed={kind === 'message'} onClick={() => setKind('message')}>Reply</button>
-        <button type="button" aria-pressed={kind === 'note'} onClick={() => setKind('note')}>Internal note</button>
-      </div>
+    <form className={kind === 'note' ? 'composer internal' : 'composer'} onSubmit={submit}>
+      <Tabs items={{ message: 'Reply', note: 'Internal note' }} value={kind} onChange={setKind} />
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="row">
-        <textarea
-          aria-label={kind === 'note' ? 'Internal note' : 'Reply'} rows={3} maxLength={4000} value={text}
-          onChange={onChange} disabled={blocked}
-          placeholder={blocked ? 'Reopen the conversation to reply' : 'Enter to send, Shift+Enter for a new line'}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
-        />
+      <textarea
+        aria-label={kind === 'note' ? 'Internal note' : 'Reply'} rows={1} maxLength={4000} value={text}
+        onChange={onChange} disabled={blocked}
+        placeholder={blocked ? 'Reopen the conversation to reply' : kind === 'note' ? 'Only your team can see this' : 'Write a reply'}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+      />
+      <div className="composer-foot">
+        <small className="not-phone">Enter to send, Shift + Enter for a new line</small>
+        <span className="spacer" />
         <button className="primary" disabled={blocked || busy || !text.trim()}>
-          {kind === 'note' ? 'Add note' : 'Send'}
+          <Icon name={kind === 'note' ? 'lock' : 'send'} />{kind === 'note' ? 'Add note' : 'Send'}
         </button>
       </div>
     </form>

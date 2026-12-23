@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { api, getToken, setToken } from './api.js';
+import { Avatar, Brand, Icon, Loading, ToastProvider } from './components/ui.jsx';
+import { capital } from './format.js';
 import Agents from './pages/Agents.jsx';
 import Conversations from './pages/Conversations.jsx';
 import Inboxes from './pages/Inboxes.jsx';
 import Login from './pages/Login.jsx';
+import Overview from './pages/Overview.jsx';
 import { SocketProvider, useSocket } from './socket.jsx';
 
 export default function App() {
@@ -18,11 +21,13 @@ export default function App() {
     return () => window.removeEventListener('signed-out', signOut);
   }, []);
 
-  if (loading) return <p className="notice">Loading…</p>;
+  if (loading) return <Loading />;
   if (!user) return <Login onLogin={(result) => { setToken(result.access_token); setUser(result.user); }} />;
   return (
     <SocketProvider>
-      <Layout user={user} setUser={setUser} />
+      <ToastProvider>
+        <Layout user={user} setUser={setUser} />
+      </ToastProvider>
     </SocketProvider>
   );
 }
@@ -46,33 +51,46 @@ function Layout({ user, setUser }) {
 
   return (
     <div className="app">
-      <header>
-        <strong>Live Chat</strong>
+      <header className="sidebar">
+        <Brand />
         <nav>
-          <NavLink to="/conversations">Conversations</NavLink>
-          {isAdmin && <NavLink to="/inboxes">Inboxes</NavLink>}
-          {isAdmin && <NavLink to="/agents">Agents</NavLink>}
+          {isAdmin && <NavLink to="/overview"><Icon name="home" />Overview</NavLink>}
+          <NavLink to="/conversations"><Icon name="chat" />Conversations</NavLink>
+          {isAdmin && <NavLink to="/inboxes"><Icon name="inbox" />Inboxes</NavLink>}
+          {isAdmin && <NavLink to="/agents"><Icon name="people" />Agents</NavLink>}
         </nav>
         <span className="spacer" />
-        {error && <span className="error">{error}</span>}
-        <label className="inline">
-          My status
-          <select className={user.availability} value={user.availability} onChange={(e) => setAvailability(e.target.value)}>
+        <div className="me">
+          <Avatar name={user.name} />
+          <span><strong>{user.name}</strong><small>{capital(user.role)}</small></span>
+        </div>
+        <div className="my-status">
+          <i className={`dot ${user.availability}`} aria-hidden="true" />
+          <select aria-label="My status" value={user.availability} onChange={(e) => setAvailability(e.target.value)}>
             <option value="online">Online</option>
             <option value="busy">Busy</option>
             <option value="offline">Offline</option>
           </select>
-        </label>
-        <span>{user.name} ({user.role})</span>
-        <button onClick={signOut}>Sign out</button>
+        </div>
+        <button className="sign-out" onClick={signOut}><Icon name="exit" />Sign out</button>
       </header>
-      {!connected && <div className="warning" role="status">Connecting to live updates…</div>}
-      <Routes>
-        <Route path="/conversations/:id?" element={<Conversations user={user} />} />
-        {isAdmin && <Route path="/inboxes" element={<Inboxes />} />}
-        {isAdmin && <Route path="/agents" element={<Agents me={user} />} />}
-        <Route path="*" element={<Navigate to="/conversations" replace />} />
-      </Routes>
+      <div className="content">
+        {!connected && <div className="banner late" role="status">Connecting to live updates…</div>}
+        {error && <div className="banner error" role="alert">{error}</div>}
+        {!isAdmin && user.availability !== 'online' && (
+          <div className="banner">
+            <span>You are {user.availability}, so new chats are not assigned to you.</span>
+            <button className="tonal" onClick={() => setAvailability('online')}>Go online</button>
+          </div>
+        )}
+        <Routes>
+          <Route path="/conversations/:id?" element={<Conversations user={user} />} />
+          {isAdmin && <Route path="/overview" element={<Overview />} />}
+          {isAdmin && <Route path="/inboxes/:id?" element={<Inboxes />} />}
+          {isAdmin && <Route path="/agents" element={<Agents me={user} />} />}
+          <Route path="*" element={<Navigate to={isAdmin ? '/overview' : '/conversations'} replace />} />
+        </Routes>
+      </div>
     </div>
   );
 }
