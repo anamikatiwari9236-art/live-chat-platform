@@ -82,7 +82,7 @@ export default function ConversationView({ id, user }) {
 
   const back = <IconButton icon="back" label="Back to the list" className="only-phone" onClick={() => navigate('/conversations')} />;
   if (!conversation) {
-    return <section className="conversation">{error ? <Empty icon="info" title="Cannot open this conversation">{error}</Empty> : <Loading />}</section>;
+    return <section className="conversation">{back}{error ? <Empty icon="info" title="Cannot open this conversation">{error}</Empty> : <Loading />}</section>;
   }
   const { assignee, visitor, status, visitor_name: name } = conversation;
   const timeline = [...rows.values()].sort((a, b) => a.seq - b.seq);
@@ -95,18 +95,18 @@ export default function ConversationView({ id, user }) {
           <Avatar name={name} />
           <div className="conversation-title">
             <h2>{name}</h2>
-            <small>{conversation.inbox.name} · {assignee ? assignee.name : 'Unassigned'}</small>
+            <small>{!assignee ? 'Unassigned' : assignee.id === user.id ? 'With you' : `With ${assignee.name}`}</small>
           </div>
-          <StatusPill status={status} />
-          {status === 'open' && <button className="not-phone" onClick={() => setStatus('pending')}>Mark pending</button>}
-          {status === 'pending' && <button className="not-phone" onClick={() => setStatus('open')}>Mark open</button>}
+          {status !== 'open' && <StatusPill status={status} />}
+          {status === 'open' && <button className="only-wide" onClick={() => setStatus('pending')}>Mark pending</button>}
+          {status === 'pending' && <button className="only-wide" onClick={() => setStatus('open')}>Mark open</button>}
           {status === 'resolved'
             ? <button className="primary" onClick={() => setStatus('open')}>Reopen</button>
             : <button className="primary" onClick={() => setStatus('resolved')}><Icon name="check" />Resolve</button>}
           <IconButton icon="info" label="Details" className="only-narrow" onClick={() => setShowDetails(true)} />
         </div>
         {error && <div className="banner error" role="alert">{error}</div>}
-        <div className="timeline">
+        <div className="timeline" role="log" aria-label="Messages" tabIndex={0}>
           {timeline.map((row, i) => <TimelineRow key={row.seq} row={row} previous={timeline[i - 1]} />)}
           <div ref={bottom} />
         </div>
@@ -114,26 +114,32 @@ export default function ConversationView({ id, user }) {
         <Composer id={id} resolved={status === 'resolved'} onSent={(row) => addRows([row])} />
       </section>
       <aside className={showDetails ? 'details shown' : 'details'}>
-        <div className="details-head only-narrow"><h2>Details</h2><IconButton icon="close" label="Close details" onClick={() => setShowDetails(false)} /></div>
+        <IconButton icon="close" label="Close details" className="only-narrow close-details" onClick={() => setShowDetails(false)} />
+        <div className="visitor-card">
+          <Avatar name={name} size="large" />
+          <h2>{name}</h2>
+          {conversation.visitor_email && <a href={`mailto:${conversation.visitor_email}`}>{conversation.visitor_email}</a>}
+          <div><StatusPill status={status} /><span className="pill">{conversation.inbox.name}</span></div>
+        </div>
         {status !== 'resolved' && (
-          <section className="only-phone">
+          <section className="only-narrow">
             <button onClick={() => setStatus(status === 'open' ? 'pending' : 'open')}>{status === 'open' ? 'Mark pending' : 'Mark open'}</button>
           </section>
         )}
         <section>
-          <h2>Assignment</h2>
+          <h3>Assignment</h3>
           {assignee
-            ? <p className="person"><Avatar name={assignee.name} small /><span><strong>{assignee.name}</strong><small>{capital(assignee.role)}</small></span></p>
+            ? <p className="person"><Avatar name={assignee.name} /><span><strong>{assignee.name}</strong><small>{capital(assignee.role)}</small></span></p>
             : <p className="muted">Nobody yet. The next free agent gets this chat.</p>}
           {status !== 'resolved' && <TransferForm key={assignee?.id} conversation={conversation} user={user} onTransfer={transfer} />}
         </section>
         <section>
-          <h2>Pre-chat answers</h2>
+          <h3>Pre-chat answers</h3>
           {conversation.prechat_answers.length === 0 && <p className="muted">None collected.</p>}
           <dl>{conversation.prechat_answers.map((a, i) => <div key={i}><dt>{a.label}</dt><dd>{a.value}</dd></div>)}</dl>
         </section>
         <section>
-          <h2>Visitor</h2>
+          <h3>About this visit</h3>
           <dl>
             <div><dt>Started</dt><dd>{fullTime(conversation.created_at)}</dd></div>
             <div><dt>Page</dt><dd>{visitor.page_url || 'Unknown'}</dd></div>
@@ -208,17 +214,18 @@ function Composer({ id, resolved, onSent }) {
   const blocked = resolved && kind === 'message';
   return (
     <form className={kind === 'note' ? 'composer internal' : 'composer'} onSubmit={submit}>
-      <Tabs items={{ message: 'Reply', note: 'Internal note' }} value={kind} onChange={setKind} />
+      <div className="composer-head">
+        <Tabs items={{ message: 'Reply', note: 'Internal note' }} value={kind} onChange={setKind} />
+        <small className="only-wide">{kind === 'note' ? 'Never shown to the visitor' : 'Enter to send'}</small>
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
-      <textarea
-        aria-label={kind === 'note' ? 'Internal note' : 'Reply'} rows={1} maxLength={4000} value={text}
-        onChange={onChange} disabled={blocked}
-        placeholder={blocked ? 'Reopen the conversation to reply' : kind === 'note' ? 'Only your team can see this' : 'Write a reply'}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
-      />
-      <div className="composer-foot">
-        <small className="not-phone">Enter to send, Shift + Enter for a new line</small>
-        <span className="spacer" />
+      <div className="composer-row">
+        <textarea
+          aria-label={kind === 'note' ? 'Internal note' : 'Reply'} rows={1} maxLength={4000} value={text}
+          onChange={onChange} disabled={blocked}
+          placeholder={blocked ? 'Reopen the conversation to reply' : kind === 'note' ? 'Only your team can see this' : 'Write a reply'}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+        />
         <button className="primary" disabled={blocked || busy || !text.trim()}>
           <Icon name={kind === 'note' ? 'lock' : 'send'} />{kind === 'note' ? 'Add note' : 'Send'}
         </button>

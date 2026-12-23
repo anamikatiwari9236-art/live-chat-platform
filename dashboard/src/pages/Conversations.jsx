@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import ConversationView from '../components/ConversationView.jsx';
+import Illustration from '../components/Illustration.jsx';
 import { Avatar, Empty, Loading, StatusPill, Tabs } from '../components/ui.jsx';
 import { ago } from '../format.js';
 import { useSocket, useSocketEvent } from '../socket.jsx';
@@ -13,7 +14,7 @@ export default function Conversations({ user }) {
   const { id } = useParams();
   const navigate = useNavigate();
   const { epoch } = useSocket();
-  const [view, setView] = useState(user.role === 'admin' ? 'all' : 'mine');
+  const [view, setView] = useState(useLocation().state?.view || (user.role === 'admin' ? 'all' : 'mine'));
   const [inboxId, setInboxId] = useState('');
   const [status, setStatus] = useState('open');
   const [limit, setLimit] = useState(PAGE);
@@ -62,6 +63,7 @@ export default function Conversations({ user }) {
       <aside className="list">
         <div className="list-head">
           <h1>Conversations</h1>
+          <Tabs items={VIEWS} value={view} onChange={change(setView)} />
           <div className="filters">
             <select aria-label="Inbox" value={inboxId} onChange={(e) => change(setInboxId)(e.target.value)}>
               <option value="">All inboxes</option>
@@ -74,7 +76,6 @@ export default function Conversations({ user }) {
               <option value="resolved">Resolved</option>
             </select>
           </div>
-          <Tabs items={VIEWS} value={view} onChange={change(setView)} />
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         {!items && !error && <Loading rows={6} />}
@@ -86,12 +87,12 @@ export default function Conversations({ user }) {
         <ul>
           {items?.map((c) => (
             <li key={c.id}>
-              <button className="chat" aria-current={c.id === id} onClick={() => navigate(`/conversations/${c.id}`)}>
+              <button className={c.unread_staff > 0 ? 'chat unread' : 'chat'} aria-current={c.id === id} onClick={() => navigate(`/conversations/${c.id}`)}>
                 <Avatar name={c.visitor_name} />
                 <span className="chat-text">
                   <span className="chat-line">
                     <strong>{c.visitor_name}</strong>
-                    <time>{ago(c.last_activity_at)}</time>
+                    <time dateTime={c.last_activity_at}>{ago(c.last_activity_at)}</time>
                   </span>
                   <span className="chat-line">
                     <span className="preview">{c.last_message_preview || 'No messages yet'}</span>
@@ -112,7 +113,13 @@ export default function Conversations({ user }) {
       </aside>
       {id
         ? <ConversationView key={id} id={id} user={user} />
-        : <Empty icon="chat" title="Select a conversation">Pick a chat on the left to read it and reply.</Empty>}
+        : (
+          <section className="nothing-open">
+            <Illustration />
+            <h2>Pick a conversation</h2>
+            <p>Choose a chat on the left to read it and reply. New messages arrive by themselves.</p>
+          </section>
+        )}
     </main>
   );
 }

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import {
-  Availability, Avatar, Confirm, Dialog, Empty, Field, Icon, Loading, PageHeader, SearchBar, Switch, usePages, useToast, validate,
+  Availability, Avatar, Card, Confirm, Dialog, Empty, Field, Icon, Loading, PageHeader, SearchBar, Switch, usePages, useToast, validate,
 } from '../components/ui.jsx';
 import { capital } from '../format.js';
 
+const STATUSES = { '': 'Everyone', online: 'Online', busy: 'Busy', offline: 'Offline', deactivated: 'Deactivated' };
+const statusOf = (agent) => (agent.is_active ? agent.availability : 'deactivated');
 const EMPTY = { name: '', email: '', role: 'agent', all_inboxes: false, inbox_ids: [], is_active: true, max_open_chats: 500 };
 
 export default function Agents({ me }) {
@@ -22,8 +24,9 @@ export default function Agents({ me }) {
 
   const text = search.trim().toLowerCase();
   const found = (agents || []).filter((a) => `${a.name} ${a.email}`.toLowerCase().includes(text)
-    && (!status || (a.is_active ? a.availability : 'deactivated') === status));
-  const { rows, pagination } = usePages(found);
+    && (!status || statusOf(a) === status));
+  const { rows, pagination } = usePages(found, 12);
+  const total = (key) => (agents || []).filter((a) => !key || statusOf(a) === key).length;
 
   async function run(action, done) {
     setSelected(null);
@@ -41,47 +44,56 @@ export default function Agents({ me }) {
   const setActive = (agent, active) => run(
     () => api('PATCH', `/agents/${agent.id}`, { is_active: active }), `${agent.name} ${active ? 'activated' : 'deactivated'}`,
   );
-  const access = (a) => a.all_inboxes ? 'All inboxes'
-    : inboxes.filter((i) => a.inbox_ids.includes(i.id)).map((i) => i.name).join(', ') || 'None';
+  function access(agent) {
+    if (agent.all_inboxes) return <span className="pill mint">All inboxes</span>;
+    const names = inboxes.filter((i) => agent.inbox_ids.includes(i.id)).map((i) => i.name);
+    if (!names.length) return <span className="muted">None</span>;
+    return (
+      <span className="pills" title={names.join(', ')}>
+        {names.slice(0, 2).map((name) => <span key={name} className="pill">{name}</span>)}
+        {names.length > 2 && <span className="pill">+{names.length - 2}</span>}
+      </span>
+    );
+  }
 
   return (
     <main className="page">
       <PageHeader title="Agents" action={<button className="primary" onClick={() => setSelected(EMPTY)}><Icon name="plus" />New agent</button>}>
         People who answer chats, and the inboxes they can see.
       </PageHeader>
-      <div className="toolbar">
-        <SearchBar label="Search name or email" value={search} onChange={setSearch} />
-        <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">Any status</option>
-          <option value="online">Online</option>
-          <option value="busy">Busy</option>
-          <option value="offline">Offline</option>
-          <option value="deactivated">Deactivated</option>
-        </select>
+      <div className="filter-tiles">
+        {Object.entries(STATUSES).map(([key, label]) => (
+          <button key={key} aria-pressed={status === key} onClick={() => setStatus(key)}>
+            <b>{total(key)}</b><span>{key && <i className={`dot ${key}`} />}{label}</span>
+          </button>
+        ))}
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {!agents && !error && <Loading />}
-      {agents && found.length === 0 && <Empty icon="people" title="No agents found">Try another name, email or status.</Empty>}
-      {rows.length > 0 && (
-        <table>
-          <thead><tr><th>Name</th><th>Role</th><th>Status</th><th>Inboxes</th><th>Chat limit</th><th></th></tr></thead>
-          <tbody>
-            {rows.map((a) => (
-              <tr key={a.id}>
-                <td><span className="person"><Avatar name={a.name} /><span><strong>{a.name}</strong><small>{a.email}</small></span></span></td>
-                <td data-label="Role">{capital(a.role)}</td>
-                <td data-label="Status">{a.is_active ? <Availability value={a.availability} /> : <span className="pill deactivated">Deactivated</span>}</td>
-                <td data-label="Inboxes" className="wide">{access(a)}</td>
-                <td data-label="Chat limit">{a.max_open_chats}</td>
-                <td className="end"><button onClick={() => setSelected(a)}><Icon name="edit" />Edit</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {pagination}
+      <Card>
+        <div className="toolbar"><SearchBar label="Search name or email" value={search} onChange={setSearch} /></div>
+        {error && <p className="error" role="alert">{error}</p>}
+        {!agents && !error && <Loading />}
+        {agents && found.length === 0 && <Empty icon="people" title="No agents found">Try another name, email or status.</Empty>}
+        {rows.length > 0 && (
+          <table>
+            <thead><tr><th>Name</th><th>Role</th><th>Status</th><th>Inboxes</th><th>Chat limit</th><th></th></tr></thead>
+            <tbody>
+              {rows.map((a) => (
+                <tr key={a.id}>
+                  <td><span className="person"><Avatar name={a.name} /><span><strong>{a.name}</strong><small>{a.email}</small></span></span></td>
+                  <td data-label="Role"><span className={`pill ${a.role === 'admin' ? 'violet' : ''}`}>{capital(a.role)}</span></td>
+                  <td data-label="Status">{a.is_active ? <Availability value={a.availability} /> : <span className="pill deactivated">Deactivated</span>}</td>
+                  <td data-label="Inboxes">{access(a)}</td>
+                  <td data-label="Chat limit">{a.max_open_chats}</td>
+                  <td className="end"><button className="tonal" onClick={() => setSelected(a)}><Icon name="edit" />Edit</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {pagination}
+      </Card>
       {selected && (
-        <Dialog title={selected.id ? `Edit ${selected.name}` : 'New agent'} onClose={() => setSelected(null)}>
+        <Dialog title={selected.id ? `Edit ${selected.name}` : 'New agent'} icon="people" tone="violet" onClose={() => setSelected(null)}>
           <AgentForm agent={selected} inboxes={inboxes} onClose={() => setSelected(null)}
             onSaved={saved} />
           {selected.id && selected.id !== me.id && (
@@ -131,20 +143,20 @@ function AgentForm({ agent, inboxes, onSaved, onClose }) {
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <Field label="Name" error={errors.name}><input name="name" defaultValue={agent.name} required maxLength={100} autoFocus /></Field>
-      <Field label="Email" error={errors.email}><input name="email" type="email" defaultValue={agent.email} required /></Field>
-      <Field label="Password" error={errors.password} hint={agent.id ? 'Leave empty to keep the current one.' : 'At least 10 characters.'}>
-        <input name="password" type="password" minLength={10} autoComplete="new-password" required={!agent.id} />
-      </Field>
-      <div className="pair">
+      <div className="form-grid">
+        <Field label="Name" error={errors.name}><input name="name" defaultValue={agent.name} required maxLength={100} autoFocus /></Field>
+        <Field label="Email" error={errors.email}><input name="email" type="email" defaultValue={agent.email} required /></Field>
+        <Field label="Password" error={errors.password} hint={agent.id ? 'Leave empty to keep the current one.' : 'At least 10 characters.'}>
+          <input name="password" type="password" minLength={10} autoComplete="new-password" required={!agent.id} />
+        </Field>
+        <Field label="Chat limit" hint="Open chats at the same time." error={errors.max_open_chats}>
+          <input name="max_open_chats" type="number" min={1} max={10000} defaultValue={agent.max_open_chats} required />
+        </Field>
         {!agent.id && (
           <Field label="Role">
             <select value={role} onChange={(e) => setRole(e.target.value)}><option value="agent">Agent</option><option value="admin">Admin</option></select>
           </Field>
         )}
-        <Field label="Chat limit" hint="Open chats at the same time." error={errors.max_open_chats}>
-          <input name="max_open_chats" type="number" min={1} max={10000} defaultValue={agent.max_open_chats} required />
-        </Field>
       </div>
       {role === 'agent' && (
         <fieldset>

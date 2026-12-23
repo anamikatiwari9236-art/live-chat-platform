@@ -11,7 +11,10 @@ const ICONS = {
   copy: 'M9 9h11v11H9V9ZM15 9V4H4v11h5',
   down: 'M12 5v13.5M6 13l6 6 6-6',
   edit: 'M4 20l1-4L16 5l3 3L8 19l-4 1Z',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7.5V12l3 2',
+  code: 'M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5',
   exit: 'M10 4H5v16h5M15.5 16l4-4-4-4M19 12H9.5',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3.5 12h17M12 3c5 5.5 5 12.500 0 18-5-5.500-5-12.500 0-18Z',
   home: 'M4 11l8-7 8 7v9h-5.5v-6h-5v6H4v-9Z',
   inbox: 'M3 13h5l1.5 3h5l1.5-3h5M6 5h12l3 8v6H3v-6l3-8Z',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.5M12 7.5v.5',
@@ -35,12 +38,25 @@ export const IconButton = ({ icon, label, className = '', ...props }) => (
   </button>
 );
 
-export const Brand = () => <div className="brand"><i aria-hidden="true" />Live Chat</div>;
+export const Brand = () => <div className="brand"><i aria-hidden="true" /><span>Live Chat</span></div>;
 
-export function Avatar({ name, small }) {
+const TONES = ['mint', 'coral', 'violet', 'amber', 'sky', 'green'];
+
+/* Initials on one of six tones. The same name always gets the same tone. `size`: small, large or nothing. */
+export function Avatar({ name, size = '' }) {
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0].toUpperCase()).join('');
-  return <span className={small ? 'avatar small' : 'avatar'} aria-hidden="true">{initials || '?'}</span>;
+  const sum = [...name].reduce((total, char) => total + char.codePointAt(0), 0);
+  return <span className={`avatar ${size} ${TONES[sum % TONES.length]}`} aria-hidden="true">{initials || '?'}</span>;
 }
+
+export const Tile = ({ icon, tone }) => <span className={`tile ${tone}`}><Icon name={icon} size={22} /></span>;
+
+export const Card = ({ title, note, action, className = '', children }) => (
+  <section className={`card ${className}`}>
+    {title && <div className="card-head"><div><h2>{title}</h2>{note && <small>{note}</small>}</div>{action}</div>}
+    {children}
+  </section>
+);
 
 export const StatusPill = ({ status }) => <span className={`pill ${status}`}>{capital(status)}</span>;
 
@@ -99,7 +115,7 @@ export const Tabs = ({ items, value, onChange }) => (
 
 // ---------- lists ----------
 
-export function usePages(items, size = 10) {
+export function usePages(items, size) {
   const [page, setPage] = useState(0);
   const last = Math.max(0, Math.ceil(items.length / size) - 1);
   const current = Math.min(page, last); // the list can get shorter, for example while searching
@@ -109,15 +125,19 @@ export function usePages(items, size = 10) {
     pagination: items.length > 0 && (
       <div className="pagination">
         <span>{start + 1} to {Math.min(start + size, items.length)} of {items.length}</span>
-        <button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
-        <button disabled={current === last} onClick={() => setPage(current + 1)}>Next</button>
+        {last > 0 && (
+          <>
+            <button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
+            <button disabled={current === last} onClick={() => setPage(current + 1)}>Next</button>
+          </>
+        )}
       </div>
     ),
   };
 }
 
 export const Empty = ({ icon, title, children }) => (
-  <div className="empty"><Icon name={icon} size={28} /><strong>{title}</strong><p>{children}</p></div>
+  <div className="empty"><span className="tile mint"><Icon name={icon} size={26} /></span><strong>{title}</strong><p>{children}</p></div>
 );
 
 export const Loading = ({ rows = 4 }) => (
@@ -129,13 +149,14 @@ export const Loading = ({ rows = 4 }) => (
 // ---------- dialogs and toasts ----------
 
 /* The browser's own modal dialog: it traps focus and closes on Escape. */
-export function Dialog({ title, onClose, children }) {
+export function Dialog({ title, icon, tone = 'mint', onClose, children }) {
   const ref = useRef(null);
   const titleId = useId();
   useEffect(() => { ref.current.showModal(); }, []);
   return (
     <dialog ref={ref} aria-labelledby={titleId} onClose={onClose}>
       <div className="dialog-head">
+        {icon && <Tile icon={icon} tone={tone} />}
         <h2 id={titleId}>{title}</h2>
         <IconButton icon="close" label="Close" onClick={() => ref.current.close()} />
       </div>
@@ -145,7 +166,7 @@ export function Dialog({ title, onClose, children }) {
 }
 
 export const Confirm = ({ title, action, onConfirm, onClose, children }) => (
-  <Dialog title={title} onClose={onClose}>
+  <Dialog title={title} icon="trash" tone="coral" onClose={onClose}>
     <p>{children}</p>
     <div className="actions">
       <button type="button" className="text" autoFocus onClick={onClose}>Cancel</button>

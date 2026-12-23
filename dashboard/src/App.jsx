@@ -60,19 +60,21 @@ function Layout({ user, setUser }) {
           {isAdmin && <NavLink to="/agents"><Icon name="people" />Agents</NavLink>}
         </nav>
         <span className="spacer" />
-        <div className="me">
-          <Avatar name={user.name} />
-          <span><strong>{user.name}</strong><small>{capital(user.role)}</small></span>
+        <div className="account">
+          <div className="me">
+            <Avatar name={user.name} />
+            <span><strong>{user.name}</strong><small>{capital(user.role)}</small></span>
+          </div>
+          <div className="my-status">
+            <i className={`dot ${user.availability}`} aria-hidden="true" />
+            <select aria-label="My status" value={user.availability} onChange={(e) => setAvailability(e.target.value)}>
+              <option value="online">Online</option>
+              <option value="busy">Busy</option>
+              <option value="offline">Offline</option>
+            </select>
+          </div>
+          <button className="sign-out" onClick={signOut}><Icon name="exit" />Sign out</button>
         </div>
-        <div className="my-status">
-          <i className={`dot ${user.availability}`} aria-hidden="true" />
-          <select aria-label="My status" value={user.availability} onChange={(e) => setAvailability(e.target.value)}>
-            <option value="online">Online</option>
-            <option value="busy">Busy</option>
-            <option value="offline">Offline</option>
-          </select>
-        </div>
-        <button className="sign-out" onClick={signOut}><Icon name="exit" />Sign out</button>
       </header>
       <div className="content">
         {!connected && <div className="banner late" role="status">Connecting to live updates…</div>}
@@ -85,7 +87,7 @@ function Layout({ user, setUser }) {
         )}
         <Routes>
           <Route path="/conversations/:id?" element={<Conversations user={user} />} />
-          {isAdmin && <Route path="/overview" element={<Overview />} />}
+          {isAdmin && <Route path="/overview" element={<Overview user={user} />} />}
           {isAdmin && <Route path="/inboxes/:id?" element={<Inboxes />} />}
           {isAdmin && <Route path="/agents" element={<Agents me={user} />} />}
           <Route path="*" element={<Navigate to={isAdmin ? '/overview' : '/conversations'} replace />} />

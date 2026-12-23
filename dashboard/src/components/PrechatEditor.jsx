@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, newId } from '../api.js';
-import { Empty, Icon, IconButton, Loading, Switch, useToast } from './ui.jsx';
+import { Card, Empty, Icon, IconButton, Loading, Switch, useToast } from './ui.jsx';
 
 const TYPES = { text: 'Text', email: 'Email', phone: 'Phone', dropdown: 'Dropdown', textarea: 'Long text' };
 
@@ -43,37 +43,39 @@ export default function PrechatEditor({ inboxId, onChange }) {
   if (!fields) return error ? <p className="error" role="alert">{error}</p> : <Loading />;
   return (
     <form className="stack" onSubmit={save}>
-      <Switch label="Ask visitors to fill in this form first" hint="When off, the first message starts the chat."
-        checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-      {fields.length === 0 && <Empty icon="edit" title="No fields yet">Add the first question for your visitors.</Empty>}
-      {fields.map((f, i) => (
-        <fieldset key={f.key} className="form-field">
-          <legend className="hidden">Field {i + 1}</legend>
-          <div className="form-field-row">
-            <input aria-label="Label" placeholder="Label" value={f.label} required maxLength={100}
-              onChange={(e) => edit(i, { label: e.target.value })} />
-            <select aria-label="Type" value={f.type} onChange={(e) => edit(i, { type: e.target.value })}>
-              {Object.entries(TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </div>
-          {f.type === 'dropdown' && (
-            <textarea aria-label="Options, one per line" placeholder="Options, one per line" rows={3} required
-              value={f.options} onChange={(e) => edit(i, { options: e.target.value })} />
-          )}
-          <div className="form-field-row">
-            <label className="choice"><input type="checkbox" checked={f.required} onChange={(e) => edit(i, { required: e.target.checked })} />Required</label>
-            <span className="spacer" />
-            <IconButton icon="up" label="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
-            <IconButton icon="down" label="Move down" disabled={i === fields.length - 1} onClick={() => move(i, 1)} />
-            <IconButton icon="trash" label="Remove" onClick={() => setFields(fields.filter((_, n) => n !== i))} />
-          </div>
-        </fieldset>
-      ))}
-      <div>
-        <button type="button" className="tonal" onClick={() => setFields([...fields, { key: newId(), label: '', type: 'text', required: false, options: '' }])}>
-          <Icon name="plus" />Add field
-        </button>
-      </div>
+      <Card title="Questions before the chat" note="Changes show in the widget as soon as you save.">
+        <Switch label="Ask visitors to fill in this form first" hint="When off, the first message starts the chat."
+          checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        {fields.length === 0 && <Empty icon="edit" title="No fields yet">Add the first question for your visitors.</Empty>}
+        {fields.map((f, i) => (
+          <fieldset key={f.key} className="form-field">
+            <legend className="hidden">Field {i + 1}</legend>
+            <div className="form-field-row">
+              <input aria-label="Label" placeholder="Label" value={f.label} required maxLength={100}
+                onChange={(e) => edit(i, { label: e.target.value })} />
+              <select aria-label="Type" value={f.type} onChange={(e) => edit(i, { type: e.target.value })}>
+                {Object.entries(TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            {f.type === 'dropdown' && (
+              <textarea aria-label="Options, one per line" placeholder="Options, one per line" rows={3} required
+                value={f.options} onChange={(e) => edit(i, { options: e.target.value })} />
+            )}
+            <div className="form-field-row">
+              <label className="choice"><input type="checkbox" checked={f.required} onChange={(e) => edit(i, { required: e.target.checked })} />Required</label>
+              <span className="spacer" />
+              <IconButton icon="up" label="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
+              <IconButton icon="down" label="Move down" disabled={i === fields.length - 1} onClick={() => move(i, 1)} />
+              <IconButton icon="trash" label="Remove" onClick={() => setFields(fields.filter((_, n) => n !== i))} />
+            </div>
+          </fieldset>
+        ))}
+        <div>
+          <button type="button" className="tonal" onClick={() => setFields([...fields, { key: newId(), label: '', type: 'text', required: false, options: '' }])}>
+            <Icon name="plus" />Add field
+          </button>
+        </div>
+      </Card>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions start"><button className="primary">Save form</button></div>
     </form>
