@@ -302,8 +302,9 @@
     markRead();
     if (!saved.conversationId) {
       // Read the form again so that changes made by an admin show without a page reload.
+      var before = JSON.stringify(config);
       try { await fetchConfig(); } catch (e) { return showNotice('Chat is not available right now'); }
-      render();
+      if (JSON.stringify(config) !== before) render(); // drawing the same form again would clear what was typed
     }
   }
 
