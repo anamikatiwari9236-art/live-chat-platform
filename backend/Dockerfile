@@ -15,6 +15,8 @@ CMD ["pytest", "-q", "-n", "4", "--dist", "worksteal", "-p", "no:cacheprovider"]
 
 FROM base AS runtime
 # Idle connections stay open longer than in Nginx (60 s), so Nginx never reuses one that is closing.
+# The default limit is 5 seconds: a worker that is only busy would be killed with all its chats.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header", \
+     "--timeout-worker-healthcheck", "30", \
      "--ws-per-message-deflate", "false", "--ws-max-size", "65536", \
      "--timeout-keep-alive", "75"]
