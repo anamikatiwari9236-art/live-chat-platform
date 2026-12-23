@@ -62,7 +62,7 @@ export default function Composer({ id, resolved, onSent }) {
       />
       <div className="composer-row">
         <Tabs items={{ message: 'Reply', note: 'Internal note' }} value={kind} onChange={(value) => setDraft({ text, kind: value })} />
-        <small className="only-wide">{LIMIT - text.length < 300 ? `${LIMIT - text.length} characters left` : 'Enter to send, Shift + Enter for a new line'}</small>
+        <small className="only-wide">{LIMIT - text.length < 300 ? `${LIMIT - text.length} characters left` : 'Shift + Enter for a new line'}</small>
         <button className="primary" disabled={blocked || busy || !text.trim()}>
           <Icon name={isNote ? 'lock' : 'send'} />{isNote ? 'Add note' : 'Send'}
         </button>

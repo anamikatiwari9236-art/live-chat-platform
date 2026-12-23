@@ -26,7 +26,7 @@ export default function useMyUnread(user, viewing) {
     setChats(list);
     if (!before) return; // the first load is not news
     const listShown = pathname.startsWith('/conversations');
-    const open = (c) => ({ action: 'Open', onAction: () => navigate(`/conversations/${c.id}?view=mine`) });
+    const open = (c) => ({ about: c.id, action: 'Open', onAction: () => navigate(`/conversations/${c.id}?view=mine`) });
     for (const c of list.filter((chat) => chat.id !== viewing)) {
       if (!before.has(c.id)) toast(`${c.visitor_name} is now assigned to you`, open(c));
       else if (c.unread_staff > before.get(c.id) && !listShown) toast(`${c.visitor_name}: ${c.last_message_preview}`, open(c));
@@ -34,6 +34,7 @@ export default function useMyUnread(user, viewing) {
   }
   const reload = useReload(load, 1000);
   useEffect(() => { load(); }, [epoch]);
+  useEffect(() => { if (viewing) toast.dismiss(viewing); }, [viewing]);
   useSocketEvent((type, data) => {
     const isMine = data?.assignee?.id === user.id || known.current?.has(data?.id);
     if (type === 'message.created' || type === 'conversation.read' || (type === 'conversation.updated' && isMine)) reload();

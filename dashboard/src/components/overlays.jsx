@@ -3,7 +3,7 @@
  * Dropdowns and menus use the browser's popover. It is drawn above everything, also above dialogs,
  * so it is never cut off, and it closes on Escape and on a click outside. CSS places it next to its
  * button and moves it to the other side near the edge of the screen. */
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAction } from '../hooks.js';
 import { Icon, IconButton, Tile } from './ui.jsx';
 
@@ -169,10 +169,14 @@ const ToastContext = createContext(() => {});
 export const useToast = () => useContext(ToastContext);
 
 /* `toast('Saved')`, `toast('Not saved', { error: true })` or, with a button,
- * `toast('New chat', { action: 'Open', onAction })`. One at a time; the newest replaces the last. */
+ * `toast('New chat', { action: 'Open', onAction, about: id })`. One at a time; the newest replaces the
+ * last. `toast.dismiss(id)` takes a notice away when the person has already seen what it is about. */
 export function ToastProvider({ children }) {
   const [current, setCurrent] = useState(null);
-  const show = useCallback((text, options = {}) => setCurrent({ text, ...options, id: Date.now() }), []);
+  const show = useMemo(() => Object.assign(
+    (text, options = {}) => setCurrent({ text, ...options, id: Date.now() }),
+    { dismiss: (about) => setCurrent((old) => (old?.about === about ? null : old)) },
+  ), []);
   const close = () => setCurrent(null);
   useEffect(() => {
     if (!current) return undefined;
