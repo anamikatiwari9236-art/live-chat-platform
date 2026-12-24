@@ -31,22 +31,20 @@ async def start_conversation(db: AsyncSession, inbox: Inbox, visitor: Visitor,
                              answers: list[dict]) -> Conversation:
     """Save the conversation, then assign it. Repeating the call returns the active conversation."""
     is_active = (Conversation.visitor_id == visitor.id, Conversation.status != "resolved")
-    if existing := await _find(db, *is_active):
-        return existing
     name, email = visitor_identity(answers)
-    conversation_id = uuid.uuid4()
-    db.add(Conversation(
-        id=conversation_id, inbox_id=inbox.id, visitor_id=visitor.id, status="open",
+    conversation = Conversation(
+        id=uuid.uuid4(), inbox_id=inbox.id, visitor_id=visitor.id, status="open",
         prechat_answers=answers, visitor_name=name, visitor_email=email,
-    ))
+    )
+    db.add(conversation)
     try:
         await db.commit()
-    except IntegrityError:  # a second click got there first: the unique index allows one
+    except IntegrityError:  # the unique index allows one active conversation: return that one
         await db.rollback()
         return await _find(db, *is_active)
     if inbox.auto_assign:
         await process_queue()
-    conversation = await _find(db, Conversation.id == conversation_id)
+    conversation = await _find(db, Conversation.id == conversation.id)
     if conversation.assignee is None:  # otherwise the assignment has already announced it
         await events.conversation_updated(conversation)
     return conversation

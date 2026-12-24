@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import CurrentVisitor, Db, check_origin, client_ip
+from app.api.deps import AutocommitDb, CurrentVisitor, check_origin, client_ip
 from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.errors import forbidden, not_found
@@ -23,7 +23,7 @@ from app.services.prechat import PrechatError, validate_answers
 router = APIRouter(prefix="/widget", tags=["widget"])
 
 
-async def _inbox_by_key(db: Db, request: Request, widget_key: str, *options) -> Inbox:
+async def _inbox_by_key(db: AutocommitDb, request: Request, widget_key: str, *options) -> Inbox:
     inbox = await db.scalar(select(Inbox).where(Inbox.widget_key == widget_key).options(*options))
     if inbox is None:
         raise not_found("Widget")
@@ -37,7 +37,7 @@ def _check_enabled(inbox: Inbox) -> None:
 
 
 @router.get("/config", response_model=WidgetConfigOut)
-async def get_config(request: Request, db: Db, key: Annotated[str, Query(max_length=64)]):
+async def get_config(request: Request, db: AutocommitDb, key: Annotated[str, Query(max_length=64)]):
     inbox = await _inbox_by_key(db, request, key, selectinload(Inbox.fields))
     fields = inbox.fields if inbox.prechat_enabled else []
     return WidgetConfigOut(
@@ -49,7 +49,7 @@ async def get_config(request: Request, db: Db, key: Annotated[str, Query(max_len
 
 
 @router.post("/sessions", response_model=SessionOut, status_code=201)
-async def create_session(body: SessionIn, request: Request, db: Db):
+async def create_session(body: SessionIn, request: Request, db: AutocommitDb):
     """Create an anonymous visitor and return their signed token."""
     ip = client_ip(request.headers, request.client)
     await ratelimit.enforce("session", ip, get_settings().sessions_per_minute_per_ip, 60)
@@ -65,7 +65,7 @@ async def create_session(body: SessionIn, request: Request, db: Db):
 
 
 @router.post("/conversations", response_model=VisitorConversationOut, status_code=201)
-async def create_conversation(body: StartConversationIn, session: CurrentVisitor, db: Db):
+async def create_conversation(body: StartConversationIn, session: CurrentVisitor, db: AutocommitDb):
     """Start a chat. If the visitor already has an active one, that one is returned."""
     _check_enabled(session.inbox)
     fields: list[PrechatField] = []
@@ -80,7 +80,7 @@ async def create_conversation(body: StartConversationIn, session: CurrentVisitor
     return await start_conversation(db, session.inbox, session.visitor, answers)
 
 
-async def _own_conversation(db: Db, session: CurrentVisitor, conversation_id: uuid.UUID) -> Conversation:
+async def _own_conversation(db: AutocommitDb, session: CurrentVisitor, conversation_id: uuid.UUID) -> Conversation:
     """404 for someone else's conversation, so ids cannot be probed."""
     conversation = await db.scalar(select(Conversation).where(
         Conversation.id == conversation_id, Conversation.visitor_id == session.visitor.id
@@ -91,19 +91,19 @@ async def _own_conversation(db: Db, session: CurrentVisitor, conversation_id: uu
 
 
 @router.get("/conversations/{conversation_id}", response_model=VisitorConversationOut)
-async def get_conversation(conversation_id: uuid.UUID, session: CurrentVisitor, db: Db):
+async def get_conversation(conversation_id: uuid.UUID, session: CurrentVisitor, db: AutocommitDb):
     return await _own_conversation(db, session, conversation_id)
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[VisitorMessageOut])
-async def get_messages(conversation_id: uuid.UUID, session: CurrentVisitor, db: Db,
+async def get_messages(conversation_id: uuid.UUID, session: CurrentVisitor, db: AutocommitDb,
                        after: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0):
     await _own_conversation(db, session, conversation_id)
     return await messages.list_messages(db, conversation_id, after, visitor_view=True)
 
 
 @router.post("/conversations/{conversation_id}/messages", response_model=VisitorMessageOut, status_code=201)
-async def send_message(conversation_id: uuid.UUID, body: MessageIn, session: CurrentVisitor, db: Db):
+async def send_message(conversation_id: uuid.UUID, body: MessageIn, session: CurrentVisitor, db: AutocommitDb):
     """HTTP alternative to sending over the WebSocket, with the same limits."""
     limit = get_settings().messages_per_10s_per_visitor
     await ratelimit.enforce("message", str(session.visitor.id), limit, 10)

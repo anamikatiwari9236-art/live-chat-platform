@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     event_channel: str = "livechat:events"
     celery_broker_url: str = "redis://redis:6379/1"
-    db_pool_size: int = 10  # per process: 2 instances x 2 workers x (10 + 5) connections
+    # Per process. PostgreSQL allows 200: 2 instances x 2 processes x 15 = 60.
+    db_pool_size: int = 15
     instance_name: str = "backend"
     log_level: str = "INFO"  # DEBUG also shows the way of every message through the system
 

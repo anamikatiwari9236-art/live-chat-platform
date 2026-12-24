@@ -6,9 +6,10 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import get_db
+from app.core.db import get_autocommit_db, get_db
 from app.core.errors import forbidden
 from app.core.security import read_staff_token, read_visitor_token
 from app.models import Inbox, User, Visitor
@@ -16,6 +17,8 @@ from app.models import Inbox, User, Visitor
 log = logging.getLogger(__name__)
 
 Db = Annotated[AsyncSession, Depends(get_db)]
+# For routes where every write is one statement. Do not use it where two writes belong together.
+AutocommitDb = Annotated[AsyncSession, Depends(get_autocommit_db)]
 _bearer = HTTPBearer(auto_error=False)
 Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 
@@ -81,14 +84,16 @@ async def visitor_from_token(db: AsyncSession, token: str) -> tuple[VisitorSessi
     claims = read_visitor_token(token)
     if claims is None:
         return None
-    visitor = await db.get(Visitor, uuid.UUID(claims["sub"]))
-    if visitor is None or str(visitor.inbox_id) != claims.get("inbox"):
+    row = (await db.execute(
+        select(Visitor, Inbox).join(Inbox, Inbox.id == Visitor.inbox_id)
+        .where(Visitor.id == uuid.UUID(claims["sub"]))
+    )).one_or_none()
+    if row is None or str(row.Inbox.id) != claims.get("inbox"):
         return None
-    inbox = await db.get(Inbox, visitor.inbox_id)
-    return VisitorSession(visitor, inbox), claims
+    return VisitorSession(row.Visitor, row.Inbox), claims
 
 
-async def current_visitor(request: Request, db: Db, credentials: Credentials) -> VisitorSession:
+async def current_visitor(request: Request, db: AutocommitDb, credentials: Credentials) -> VisitorSession:
     found = await visitor_from_token(db, credentials.credentials) if credentials else None
     if found is None:
         raise unauthorized()

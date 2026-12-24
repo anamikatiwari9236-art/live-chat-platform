@@ -7,13 +7,14 @@ import uuid
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from redis.exceptions import RedisError
-from sqlalchemy import select
+from sqlalchemy import Row, and_, select
 
-from app.api.deps import origin_allowed, user_from_token, visitor_from_token
+from app.api.deps import origin_allowed, user_from_token
 from app.core import ratelimit
 from app.core.config import get_settings
-from app.core.db import SessionLocal
-from app.models import Conversation
+from app.core.db import AutocommitSession
+from app.core.security import read_visitor_token
+from app.models import Conversation, Inbox, Visitor
 from app.realtime import events
 from app.realtime.background import touch_presence
 from app.realtime.hub import Connection, StaffConnection, VisitorConnection, hub
@@ -88,35 +89,30 @@ async def visitor_socket(websocket: WebSocket):
         auth = await _read_auth(websocket, frames.VisitorAuth)
         if auth is None:
             return
-        async with SessionLocal() as db:
-            found = await visitor_from_token(db, auth.token)
-            if found is None:
-                await websocket.close(4401, "invalid session")
-                return
-            session, claims = found
-            if not origin_allowed(session.inbox, websocket.headers.get("origin")):
-                await websocket.close(4403, "origin not allowed")
-                return
-            conversation = await db.scalar(select(Conversation).where(
-                Conversation.id == auth.conversation_id,
-                Conversation.visitor_id == session.visitor.id,
-            ))
-            if conversation is None:
-                await websocket.close(4404, "conversation not found")
-                return
+        claims = read_visitor_token(auth.token)
+        chat = claims and await _find_chat(claims, auth.conversation_id)
+        if not chat:
+            await websocket.close(4401, "invalid session")
+            return
+        if not origin_allowed(chat.Inbox, websocket.headers.get("origin")):
+            await websocket.close(4403, "origin not allowed")
+            return
+        if chat.id is None:
+            await websocket.close(4404, "conversation not found")
+            return
 
-        connection = VisitorConnection(websocket, claims["exp"], conversation.id)
+        connection = VisitorConnection(websocket, claims["exp"], chat.id)
         # "ready" is queued before registering, so it is always the first frame. Registering before
         # reading history means a message sent in between arrives twice, which the client ignores,
         # instead of never.
         connection.send("ready", {
-            "conversation_id": str(conversation.id), "status": conversation.status,
-            "unread": conversation.unread_visitor, "instance": get_settings().instance_name,
+            "conversation_id": str(chat.id), "status": chat.status,
+            "unread": chat.unread_visitor, "instance": get_settings().instance_name,
         })
         hub.add(connection)
-        await _send_history(connection, conversation.id, auth.after)
+        await _send_history(connection, chat.id, auth.after)
         async for frame in _frames(connection, frames.visitor_frame):
-            await _on_visitor_frame(connection, conversation, session.visitor.id, frame)
+            await _on_visitor_frame(connection, chat, frame)
     except WebSocketDisconnect:
         pass
     finally:
@@ -124,9 +120,27 @@ async def visitor_socket(websocket: WebSocket):
             hub.remove(connection)
 
 
+async def _find_chat(claims: dict, conversation_id: uuid.UUID) -> Row | None:
+    """The visitor, their inbox and the conversation in one query.
+
+    None if the visitor is unknown. `id` is None if the conversation is not theirs.
+    """
+    async with AutocommitSession() as db:
+        chat = (await db.execute(
+            select(Visitor.id.label("visitor_id"), Inbox,
+                   Conversation.id, Conversation.status, Conversation.unread_visitor)
+            .join(Inbox, Inbox.id == Visitor.inbox_id)
+            .outerjoin(Conversation, and_(Conversation.id == conversation_id,
+                                          Conversation.visitor_id == Visitor.id))
+            .where(Visitor.id == uuid.UUID(claims["sub"]))
+        )).one_or_none()
+    # Not a condition in the query: PostgreSQL might then search through all visitors of the inbox.
+    return chat if chat and str(chat.Inbox.id) == claims.get("inbox") else None
+
+
 async def _send_history(connection: Connection, conversation_id: uuid.UUID, after: int) -> None:
     while True:
-        async with SessionLocal() as db:
+        async with AutocommitSession() as db:
             page = await messages.list_messages(db, conversation_id, after, visitor_view=True)
         has_more = len(page) == messages.PAGE_SIZE
         connection.send("messages.sync", {
@@ -138,21 +152,20 @@ async def _send_history(connection: Connection, conversation_id: uuid.UUID, afte
         after = page[-1].seq
 
 
-async def _on_visitor_frame(connection: Connection, conversation: Conversation,
-                            visitor_id: uuid.UUID, frame) -> None:
+async def _on_visitor_frame(connection: Connection, chat: Row, frame) -> None:
     if frame.type == "message.send":
-        await _on_visitor_message(connection, conversation.id, visitor_id, frame)
+        await _on_visitor_message(connection, chat.id, chat.visitor_id, frame)
     elif frame.type == "sync":
-        await _send_history(connection, conversation.id, frame.after)
+        await _send_history(connection, chat.id, frame.after)
     elif frame.type == "read":
-        async with SessionLocal() as db:
-            await mark_read_by_visitor(db, conversation.id)
+        async with AutocommitSession() as db:
+            await mark_read_by_visitor(db, chat.id)
     elif frame.type == "typing":
-        async with SessionLocal() as db:  # the assignee may have changed since connecting
+        async with AutocommitSession() as db:  # the assignee may have changed since connecting
             assignee_id = await db.scalar(
-                select(Conversation.assignee_id).where(Conversation.id == conversation.id)
+                select(Conversation.assignee_id).where(Conversation.id == chat.id)
             )
-        await events.typing(conversation_id=conversation.id, inbox_id=conversation.inbox_id,
+        await events.typing(conversation_id=chat.id, inbox_id=chat.Inbox.id,
                             assignee_id=assignee_id, is_typing=frame.is_typing)
 
 
@@ -170,7 +183,7 @@ async def _on_visitor_message(connection: Connection, conversation_id: uuid.UUID
         refuse("rate_limited", "You are sending messages too quickly", True)
         return
     try:
-        async with SessionLocal() as db:
+        async with AutocommitSession() as db:
             message = await messages.send_as_visitor(db, visitor_id, conversation_id, frame.body, frame.client_id)
     except HTTPException as error:
         refuse("rejected", error.detail, False)
@@ -195,7 +208,7 @@ async def staff_socket(websocket: WebSocket):
         auth = await _read_auth(websocket, frames.StaffAuth)
         if auth is None:
             return
-        async with SessionLocal() as db:
+        async with AutocommitSession() as db:
             found = await user_from_token(db, auth.token)
             if found is None:
                 await websocket.close(4401, "invalid session")
@@ -224,7 +237,7 @@ async def _on_staff_frame(connection: StaffConnection, frame) -> None:
     if frame.type == "unsubscribe":
         connection.watching.discard(conversation_id)
         return
-    async with SessionLocal() as db:
+    async with AutocommitSession() as db:
         conversation = await db.get(Conversation, frame.conversation_id)
     allowed = conversation is not None and (
         connection.inbox_ids is None or str(conversation.inbox_id) in connection.inbox_ids
