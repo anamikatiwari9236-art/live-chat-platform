@@ -15,6 +15,7 @@ import gevent
 import websocket
 from locust import HttpUser, between, constant_throughput, events, task
 from locust.runners import MasterRunner, WorkerRunner
+from locust.stats import StatsEntry
 
 import setup_data
 
@@ -24,6 +25,9 @@ MESSAGES_PER_SECOND = float(os.environ.get("MESSAGES_PER_SECOND", 200))
 NEW_CHATS_PER_SECOND = int(os.environ.get("NEW_CHATS_PER_SECOND", 20))
 # Extra chats start after the visitors have connected; connecting already creates 20 per second.
 RAMP_SECONDS = float(os.environ.get("RAMP_SECONDS", 55))
+# Nothing new is sent at the very end, so messages on their way can arrive before the agents leave.
+# After that, a message that never reached its agent is a real failure.
+QUIET_SECONDS = 10
 
 OUT = Path("out")
 WS_URL = setup_data.HOST.replace("http", "ws")
@@ -56,9 +60,24 @@ def on_start(environment, **_):
     if isinstance(environment.runner, WorkerRunner):
         return
     data.update(setup_data.create())
+    # Sent to the workers with the rest: only the main process knows how long the run is.
+    data["stops_at"] = time.time() + (environment.parsed_options.run_time or float("inf")) - QUIET_SECONDS
     (OUT / "run.json").write_text(json.dumps({"inbox_id": data["inbox_id"]}))
     if isinstance(environment.runner, MasterRunner):
         environment.runner.send_message("data", data)
+
+
+@events.quitting.add_listener
+def on_quitting(environment, **_):
+    """Locust's own total also contains the WebSocket times, but the target is for REST alone."""
+    if isinstance(environment.runner, WorkerRunner):
+        return
+    rest = StatsEntry(environment.stats, "all REST requests", "")
+    for entry in environment.stats.entries.values():
+        if entry.method != "WS":
+            rest.extend(entry)
+    rest_ms = [round(rest.get_response_time_percentile(p)) for p in (0.5, 0.95, 0.99)]
+    (OUT / "run.json").write_text(json.dumps({"inbox_id": data["inbox_id"], "rest_ms": rest_ms}))
 
 
 class SocketUser(HttpUser):
@@ -93,8 +112,10 @@ class SocketUser(HttpUser):
                 if not text:
                     raise ConnectionError("closed")
             except (OSError, websocket.WebSocketException):
-                record("disconnects", f"{time.time()}")
+                lost_at = time.time()
+                record("disconnects", f"{lost_at}")
                 self.connect()
+                record("reconnects", f"{time.time() - lost_at:.2f}")
                 self.on_reconnect()
                 continue
             frame = json.loads(text)
@@ -173,6 +194,8 @@ class Visitor(SocketUser):
                 self.last_try = time.time()
                 self.send(self.pending)
             return
+        if time.time() > data["stops_at"]:
+            return
         self.sent_at = self.last_try = time.time()
         self.pending = {"type": "message.send", "client_id": str(uuid.uuid4()), "body": f"load {self.sent_at:.4f}"}
         self.send(self.pending)
@@ -200,7 +223,10 @@ class Agent(SocketUser):
 
     def on_frame(self, type_: str, frame: dict) -> None:
         if type_ == "conversation.updated" and frame["assignee"] and frame["assignee"]["id"] == self.user_id:
+            is_new = frame["id"] not in self.chats
             self.chats.setdefault(frame["id"], 0)
+            if is_new and frame["last_message_preview"]:  # written before an agent was found
+                gevent.spawn(self.fetch, frame["id"], 0, True)
         elif type_ == "message.created" and frame["sender_type"] == "visitor":
             self.on_message(frame, live=True)
         elif type_ == "resync":
@@ -219,12 +245,15 @@ class Agent(SocketUser):
     def on_reconnect(self) -> None:
         """Fetch what was missed, like the dashboard does."""
         for chat, last in list(self.chats.items()):
-            rows = self.client.get(f"/api/conversations/{chat}/messages?after={max(0, last - 20)}",
-                                   name="/api/conversations/[id]/messages (resync)")
-            if rows.ok:
-                for row in rows.json():
-                    if row["sender_type"] == "visitor":
-                        self.on_message(row, live=False)
+            self.fetch(chat, max(0, last - 20), live=False)
+
+    def fetch(self, chat: str, after: int, live: bool) -> None:
+        rows = self.client.get(f"/api/conversations/{chat}/messages?after={after}",
+                               name="/api/conversations/[id]/messages")
+        if rows.ok:
+            for row in rows.json():
+                if row["sender_type"] == "visitor":
+                    self.on_message(row, live)
 
     @task(3)
     def reply(self):
@@ -251,5 +280,5 @@ class NewChat(HttpUser):
 
     @task
     def open_new_chat(self):
-        if time.time() - started_at > RAMP_SECONDS:
+        if started_at + RAMP_SECONDS < time.time() < data["stops_at"]:
             start_chat(self)

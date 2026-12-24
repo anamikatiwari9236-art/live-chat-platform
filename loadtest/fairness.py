@@ -1,5 +1,6 @@
 """Round-robin fairness: 1,000 chats over 10 online agents must give 100 +/- 2 each."""
 import sys
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
@@ -30,9 +31,18 @@ with ThreadPoolExecutor(20) as pool:
     ids = list(pool.map(start_chat, range(CHATS)))
 
 admin = setup_data.admin_session()
+
+
+def owner(chat_id: str) -> str:
+    for _ in range(20):  # the agent is chosen after the visitor has got an answer
+        if assignee := admin.get(f"{HOST}/api/conversations/{chat_id}").json()["assignee"]:
+            return assignee["name"]
+        time.sleep(0.5)
+    return "unassigned"
+
+
 with ThreadPoolExecutor(20) as pool:
-    details = pool.map(lambda i: admin.get(f"{HOST}/api/conversations/{i}").json(), ids)
-    counts = Counter(d["assignee"]["name"] if d["assignee"] else "unassigned" for d in details)
+    counts = Counter(pool.map(owner, ids))
 for name, count in sorted(counts.items()):
     print(f"{name:20} {count}")
 ok = len(counts) == AGENTS and all(98 <= c <= 102 for c in counts.values())

@@ -161,6 +161,7 @@ services:
     profiles: [loadtest]
     build: ./loadtest
     volumes: ["./loadtest:/loadtest"]
+    tmpfs: [/loadtest/out]  # one line per message: in memory, so that it does not slow down the computer
     environment:
       TARGET: http://nginx
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
