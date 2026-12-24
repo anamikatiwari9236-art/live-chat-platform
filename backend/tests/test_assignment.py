@@ -52,6 +52,24 @@ async def test_full_agent_is_skipped_and_queue_moves_when_a_chat_ends(api):
     assert await owners(api, [second, third]) == ["Bob", None]  # oldest first
 
 
+async def test_a_long_queue_does_not_hold_up_another_inbox(api, sql):
+    busy, quiet = await api.inbox("Busy"), await api.inbox("Quiet")
+    # More than one batch of older chats, for an agent who can only take one of them.
+    sql("WITH v AS (INSERT INTO visitors (id, inbox_id, user_agent, page_url, ip)"
+        " SELECT gen_random_uuid(), %s, '', '', '' FROM generate_series(1, 120) RETURNING id, inbox_id)"
+        " INSERT INTO conversations (id, inbox_id, visitor_id, status, prechat_answers, visitor_name, last_seq,"
+        " last_message_preview, unread_visitor, resolution_no, created_at)"
+        " SELECT gen_random_uuid(), inbox_id, id, 'open', '[]', 'Visitor', 0, '', 0, 0, now() - interval '1 hour'"
+        " FROM v", busy["id"])
+    await api.agent("Cat", quiet, online=False)
+    await api.agent("Bob", busy, max_open_chats=1)
+    waiting = await api.chat(quiet)
+    assert await api.assignee(waiting.id) is None
+    await api.agent("Dan", quiet)
+    assert await api.assignee(waiting.id) == "Dan"
+    assert sql("SELECT count(*) FROM conversations WHERE assignee_id IS NOT NULL") == [(2,)]
+
+
 async def test_limit_holds_under_concurrency(api):
     inbox = await api.inbox()
     await api.agent("Bob", inbox, max_open_chats=3)
@@ -73,6 +91,20 @@ async def test_queue_is_assigned_when_agents_come_online(api):
     assert None not in await owners(api, chats)
     for chat in chats:
         assert [m["event_type"] for m in await api.timeline(chat.id)] == ["assigned"]
+
+
+async def test_an_automatic_assignment_is_announced_to_the_new_agent_and_admins_only(api):
+    inbox = await api.inbox()
+    bob, cat = await api.agent("Bob", inbox), await api.agent("Cat", inbox, online=False)
+    async with api.staff_socket(bob) as bobs, api.staff_socket(cat, on=1) as cats, \
+            api.staff_socket(api.admin, on=1) as admins:
+        chat = await api.chat(inbox)
+        for socket in (bobs, admins):
+            assert (await socket.wait_for("conversation.updated", id=chat.id))["assignee"]["name"] == "Bob"
+        await api.availability(bob, "busy")
+        waiting = await api.chat(inbox)  # no agent can take it, so the whole team hears of it
+        updates = [f["data"]["id"] for f in await cats.drain() if f["type"] == "conversation.updated"]
+        assert updates == [waiting.id]
 
 
 async def test_auto_assignment_can_be_turned_off_and_on(api):

@@ -9,6 +9,7 @@ One Redis message is a JSON list of envelopes:
   assignee_id
   audience               "inbox": every staff member with access
                          "watchers": the assignee and staff who have the conversation open
+                         "admins": the watchers and every admin
                          "user": only the staff member in `user_id`
 
 The frames are written once here, so the other instances only pass the text on.
@@ -100,6 +101,16 @@ def _update(conversation: Conversation, *new_rows: Message, audience: str) -> li
 
 async def conversation_updated(conversation: Conversation, *new_rows: Message) -> None:
     await _publish(*_update(conversation, *new_rows, audience="inbox"))
+
+
+async def conversations_assigned(assigned: list[tuple[Conversation, Message]]) -> None:
+    """Chats that round robin gave to an agent, all in one call.
+
+    Only that agent and the admins hear of it at once. With 50 agents and 20 new chats per second,
+    telling the whole team would be 1,000 events per second, more than all chat messages together.
+    """
+    await _publish(*(envelope for conversation, event in assigned
+                     for envelope in _update(conversation, event, audience="admins")))
 
 
 async def conversation_read(conversation: Conversation, user_id: uuid.UUID, seq: int) -> None:

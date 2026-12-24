@@ -144,7 +144,8 @@ presence, rate limits and the job queue.
 - No password reset by email and no refresh tokens. An admin sets passwords; a login lasts 8 hours.
 - When an agent goes offline, chats already assigned to them stay with them until someone transfers them.
 - New messages in chats that are unassigned or belong to somebody else are pushed only to staff who have that chat
-  open. In the lists **Unassigned** and **All** they show up within 5 seconds.
+  open. In the lists **Unassigned** and **All** they show up within 5 seconds, like chats that were assigned
+  automatically to somebody else.
 - No sound and no notifications from the browser; the unread number is also in the title of the tab.
 - No search in the conversation list.
 - The origin check relies on the `Origin` header. Browsers cannot fake it, but other programs can, so it stops other

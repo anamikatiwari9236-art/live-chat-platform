@@ -42,8 +42,8 @@ async def start_conversation(db: AsyncSession, inbox: Inbox, visitor: Visitor,
     except IntegrityError:  # the unique index allows one active conversation: return that one
         await db.rollback()
         return await _find(db, *is_active)
-    if inbox.auto_assign:
-        await process_queue()
+    if inbox.auto_assign and conversation.id in await process_queue():
+        return conversation
     conversation = await _find(db, Conversation.id == conversation.id)
     if conversation.assignee is None:  # otherwise the assignment has already announced it
         await events.conversation_updated(conversation)

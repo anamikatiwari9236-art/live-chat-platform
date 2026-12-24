@@ -70,6 +70,7 @@ An assignment takes a PostgreSQL advisory lock that both instances share, so onl
 3. For each conversation choose, among the agents with access to its inbox, the one who was assigned a chat longest ago,
    and give them the next number from a sequence.
 4. Commit once for the whole batch. This releases the lock.
+5. Tell the new agents and the admins, with one Redis call for the whole batch.
 
 With no eligible agent the conversation keeps waiting. The queue is processed again when an agent comes online, a chat
 ends, access changes, and every 10 seconds as a safety net. Assigning in batches matters because each commit has to

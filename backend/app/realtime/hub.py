@@ -78,6 +78,7 @@ class StaffConnection(Connection):
 
     def set_access(self, user: User, inbox_ids: set[uuid.UUID] | None) -> None:
         self.user_name = user.name
+        self.is_admin = user.is_admin
         self.inbox_ids = None if inbox_ids is None else {str(i) for i in inbox_ids}
 
     def wants(self, event: dict) -> bool:
@@ -88,6 +89,7 @@ class StaffConnection(Connection):
             return event["user_id"] == self.user_id
         return (
             event["audience"] == "inbox"
+            or (event["audience"] == "admins" and self.is_admin)
             or event["assignee_id"] == self.user_id
             or event["conversation_id"] in self.watching
         )

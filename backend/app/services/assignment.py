@@ -13,11 +13,11 @@ from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import aliased, joinedload
 
-from app.core.db import SessionLocal
+from app.core.db import AutocommitSession, SessionLocal
 from app.models import Conversation, Inbox, InboxAgent, Message, User
 from app.models.user import assignment_seq
 from app.realtime import events
@@ -27,8 +27,10 @@ log = logging.getLogger(__name__)
 
 ASSIGNMENT_LOCK = 72_01
 QUEUE_BATCH = 100
+WAITING = (Conversation.status == "open", Conversation.assignee_id.is_(None), Inbox.auto_assign)
 
 _local_turn = asyncio.Lock()
+_pass_running = asyncio.Lock()
 _next_pass: asyncio.Task | None = None
 
 
@@ -72,58 +74,79 @@ def next_agent(candidates: Iterable[Candidate], inbox_id: uuid.UUID) -> Candidat
     )
 
 
-async def _load_candidates(db: AsyncSession) -> list[Candidate]:
-    open_chats = (
-        select(func.count())
-        .where(Conversation.assignee_id == User.id, Conversation.status == "open")
-        .correlate(User)
-        .scalar_subquery()
-    )
-    inbox_ids = (
-        select(func.array_agg(InboxAgent.inbox_id))
-        .where(InboxAgent.user_id == User.id)
-        .correlate(User)
-        .scalar_subquery()
-    )
+async def _count_waiting(db: AsyncSession) -> dict[uuid.UUID, int]:
+    """Inbox id -> number of waiting conversations."""
     rows = await db.execute(
-        select(User, open_chats, inbox_ids)
-        .where(User.role == "agent", User.is_active, User.availability == "online",
-               open_chats < User.max_open_chats)
-        .execution_options(populate_existing=True)
+        select(Conversation.inbox_id, func.count()).join(Inbox).where(*WAITING)
+        .group_by(Conversation.inbox_id)
     )
-    return [Candidate(user, count, set(ids or ())) for user, count, ids in rows]
+    return {inbox_id: count for inbox_id, count in rows}
 
 
-async def _load_waiting(db: AsyncSession, candidates: list[Candidate]) -> list[Conversation]:
-    """The oldest waiting conversations in inboxes that somebody can serve."""
-    query = (
-        select(Conversation)
+async def _load_candidates(db: AsyncSession, inbox_ids: Iterable[uuid.UUID], limit: int) -> list[Candidate]:
+    """For each inbox, the next `limit` agents in turn who have room for another chat.
+
+    The inner query puts the agents in order and the outer one counts their open chats. PostgreSQL
+    stops as soon as it has found enough agents, so it does not count the chats of the whole team.
+    """
+    found: dict[uuid.UUID, Candidate] = {}
+    for inbox_id in inbox_ids:
+        is_member = exists().where(InboxAgent.user_id == User.id, InboxAgent.inbox_id == inbox_id)
+        in_turn = (
+            select(User)
+            .where(User.role == "agent", User.is_active, User.availability == "online",
+                   or_(User.all_inboxes, is_member))
+            .order_by(User.last_assigned_no, User.created_at, User.id)
+            .subquery()
+        )
+        agent = aliased(User, in_turn)
+        open_chats = (
+            select(func.count())
+            .where(Conversation.assignee_id == agent.id, Conversation.status == "open")
+            .scalar_subquery()
+        )
+        rows = await db.execute(
+            select(agent, open_chats)
+            .where(open_chats < agent.max_open_chats)
+            .order_by(agent.last_assigned_no, agent.created_at, agent.id)
+            .limit(limit)
+            .execution_options(populate_existing=True)
+        )
+        for user, count in rows:
+            found.setdefault(user.id, Candidate(user, count, set())).inbox_ids.add(inbox_id)
+    return list(found.values())
+
+
+async def _load_waiting(
+    db: AsyncSession, inbox_ids: set[uuid.UUID], limit: int
+) -> list[tuple[Conversation, int]]:
+    """The oldest waiting conversations in these inboxes, each with a new round-robin number."""
+    rows = await db.execute(
+        select(Conversation, assignment_seq.next_value())
         .join(Inbox)
-        .where(Conversation.status == "open", Conversation.assignee_id.is_(None), Inbox.auto_assign)
+        .where(*WAITING, Conversation.inbox_id.in_(inbox_ids))
         .order_by(Conversation.created_at)
-        .limit(QUEUE_BATCH)
+        .limit(limit)
         .options(joinedload(Conversation.inbox), joinedload(Conversation.assignee))
         .with_for_update(of=Conversation)
     )
-    if not any(c.user.all_inboxes for c in candidates):
-        query = query.where(Conversation.inbox_id.in_(set().union(*(c.inbox_ids for c in candidates))))
-    return list(await db.scalars(query))
+    return [(conversation, number) for conversation, number in rows]
 
 
-async def _assign_batch(db: AsyncSession) -> tuple[list[tuple[Conversation, Message]], bool]:
-    """Assign one batch. Also returns whether there may be more to assign.
+async def _assign_batch(
+    db: AsyncSession, inbox_ids: Iterable[uuid.UUID], limit: int
+) -> list[tuple[Conversation, Message]]:
+    """Assign up to `limit` conversations waiting in these inboxes.
 
     Needs the assignment lock: it is what keeps the numbers read here true until the commit.
     """
-    candidates = await _load_candidates(db)
-    waiting = await _load_waiting(db, candidates) if candidates else []
-    if not waiting:
-        return [], False
-    numbers = await db.scalars(
-        select(assignment_seq.next_value()).select_from(func.generate_series(1, len(waiting)))
-    )
+    candidates = await _load_candidates(db, inbox_ids, limit)
+    if not candidates:
+        return []
+    # Leave out inboxes nobody can serve, or their old conversations would fill every batch.
+    served = set().union(*(c.inbox_ids for c in candidates))
     assigned = []
-    for conversation, number in zip(waiting, numbers.all()):
+    for conversation, number in await _load_waiting(db, served, limit):
         choice = next_agent(candidates, conversation.inbox_id)
         if choice is None:
             continue
@@ -132,30 +155,39 @@ async def _assign_batch(db: AsyncSession) -> tuple[list[tuple[Conversation, Mess
         conversation.assignee = choice.user
         event = add_event(db, conversation, "assigned", f"Assigned to {choice.user.name} automatically")
         assigned.append((conversation, event))
-    return assigned, bool(assigned) and len(waiting) == QUEUE_BATCH
+    return assigned
 
 
-async def _run_pass() -> None:
+async def _run_pass() -> set[uuid.UUID]:
     global _next_pass
+    done = set()
     try:
-        async with SessionLocal() as db:
+        async with _pass_running:
+            _next_pass = None  # we read the queue from here on, so later callers need another pass
             while True:
-                async with assignment_lock(db):
-                    _next_pass = None  # we read the queue now, so later callers need another pass
-                    assigned, more = await _assign_batch(db)
-                for conversation, event in assigned:
+                async with AutocommitSession() as db:
+                    counts = await _count_waiting(db)
+                if not counts:  # perhaps another process assigned our conversations with its own
+                    return done
+                total = sum(counts.values())
+                async with SessionLocal() as db, assignment_lock(db):
+                    assigned = await _assign_batch(db, counts, min(total, QUEUE_BATCH))
+                for conversation, _ in assigned:
                     log.debug("Assigned conversation %s to %r", conversation.id, conversation.assignee.name)
-                    await events.conversation_updated(conversation)
-                    await events.message_created(conversation, event)
-                if not more:
-                    return
+                    done.add(conversation.id)
+                if assigned:
+                    await events.conversations_assigned(assigned)
+                if not assigned or total <= QUEUE_BATCH:
+                    return done
     finally:
-        if _next_pass is asyncio.current_task():
+        if _next_pass is asyncio.current_task():  # cancelled before it started
             _next_pass = None
 
 
-async def process_queue() -> None:
+async def process_queue() -> set[uuid.UUID]:
     """Assign waiting conversations, oldest first, until no eligible agent is left.
+
+    Returns the conversations it assigned. Another process may have assigned more.
 
     Call it after committing anything that adds a conversation or frees capacity. Callers that
     arrive while a pass is running share the next one, which sees all of their changes.
@@ -163,7 +195,7 @@ async def process_queue() -> None:
     global _next_pass
     if _next_pass is None:
         _next_pass = asyncio.create_task(_run_pass())
-    await asyncio.shield(_next_pass)  # one caller disconnecting must not cancel it for the others
+    return await asyncio.shield(_next_pass)  # one caller disconnecting must not cancel it for the others
 
 
 async def release_conversations(
