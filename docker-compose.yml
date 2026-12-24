@@ -42,6 +42,8 @@ x-backend: &backend
 services:
   postgres:
     image: postgres:17-alpine
+    # The default of 100 is too low to run the tests next to a busy app.
+    command: ["postgres", "-c", "max_connections=200"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-livechat}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-livechat}
