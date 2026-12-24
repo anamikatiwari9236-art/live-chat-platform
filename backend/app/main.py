@@ -1,4 +1,5 @@
 import asyncio
+import gc
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
@@ -19,6 +20,12 @@ setup_logging()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # The libraries bring about 130,000 objects that stay as long as the process runs. Leave them out
+    # of garbage collection and collect less often: every full collection stops all users of this
+    # process, under load for a quarter of a second.
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(10_000, 10, 10)
     tasks = [asyncio.create_task(hub.listen()), asyncio.create_task(run_periodic_tasks())]
     yield
     for task in tasks:
