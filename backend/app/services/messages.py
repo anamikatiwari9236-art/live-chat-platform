@@ -1,4 +1,5 @@
 """Send and read messages."""
+import logging
 import uuid
 from datetime import datetime, timezone
 
@@ -14,6 +15,7 @@ from app.services import reads
 from app.services.access import can_access
 from app.services.timeline import add_event, add_note, add_reply
 
+log = logging.getLogger(__name__)
 PAGE_SIZE = 200
 
 
@@ -57,6 +59,8 @@ async def send_as_visitor(db: AsyncSession, visitor_id: uuid.UUID, conversation_
         except IntegrityError:
             await db.rollback()
             message = None
+        else:
+            log.debug("Stored message %d of conversation %s", message.seq, conversation_id)
     if message is None:  # a retry, a conversation that has ended, or not theirs
         conversation = await db.scalar(select(Conversation).where(*is_own))
         if conversation is None:
@@ -64,6 +68,7 @@ async def send_as_visitor(db: AsyncSession, visitor_id: uuid.UUID, conversation_
         message = await _find_sent(db, conversation_id, "visitor", client_id)
         if message is None:
             raise conflict("This conversation has ended")
+        log.debug("Message %d of conversation %s was sent again, not stored twice", message.seq, conversation_id)
     # Also announced on a retry: the first attempt may have died between commit and publish.
     await events.message_created(conversation, message)
     return message
@@ -89,6 +94,7 @@ async def send_as_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID
             message = add_reply(db, conversation, user, body, client_id)
             await reads.move_position(db, user, conversation.id, message.seq)
     await db.commit()
+    log.debug("Stored message %d of conversation %s", message.seq, conversation_id)
     if new_replier_event:
         await events.message_created(conversation, new_replier_event)
     await events.message_created(conversation, message)

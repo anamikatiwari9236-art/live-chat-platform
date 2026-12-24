@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 async def _publish(envelope: dict) -> None:
     try:
         await redis.publish(get_settings().event_channel, json.dumps(envelope))
+        log.debug("Published %s, conversation %s", envelope["type"], envelope.get("conversation_id"))
     except RedisError:
         # The data is already committed. Clients fetch it when the hub announces a resync.
         log.warning("Redis unavailable, live event %s not sent", envelope["type"])

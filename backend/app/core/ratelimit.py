@@ -22,10 +22,13 @@ async def _increment(key: str, window: int) -> int:
 async def allow(name: str, who: str, limit: int, window: int) -> bool:
     """Return False once `who` exceeds `limit` calls in `window` seconds."""
     try:
-        return await _increment(f"rl:{name}:{who}", window) <= limit
+        count = await _increment(f"rl:{name}:{who}", window)
     except RedisError:
         log.warning("Redis unavailable, rate limit %s not enforced", name)
         return True
+    if count == limit + 1:  # only the first time, or a flood would fill the log
+        log.warning("Rate limit %s reached by %s", name, who)
+    return count <= limit
 
 
 async def enforce(name: str, who: str, limit: int, window: int) -> None:
@@ -47,6 +50,7 @@ async def check_login_lock(email: str, ip: str) -> None:
     except RedisError:
         return
     if any(int(count or 0) >= limit for count, limit in zip(counts, keys.values())):
+        log.warning("Sign-in refused for %s from %s: too many failures", email, ip)
         wait = get_settings().login_lock_seconds
         raise HTTPException(429, "Too many failed logins, try again later", {"Retry-After": str(wait)})
 

@@ -17,6 +17,7 @@ os.environ.update(
     CELERY_BROKER_URL=os.environ["REDIS_URL"].rsplit("/", 1)[0] + f"/{8 + WORKER}",
     EVENT_CHANNEL=f"livechat:test:{WORKER}",
     LOGIN_PER_MINUTE_PER_IP="10000",
+    LOG_LEVEL="DEBUG",
 )
 
 import httpx  # noqa: E402
@@ -33,17 +34,24 @@ DB_DSN = os.environ["DATABASE_URL"].replace("+psycopg", "")
 
 
 @pytest.fixture(scope="session")
-def servers():
+def server_log(tmp_path_factory):
+    """The file that both servers write their log to."""
+    return tmp_path_factory.mktemp("servers") / "log.txt"
+
+
+@pytest.fixture(scope="session")
+def servers(server_log):
     name = DB_DSN.rsplit("/", 1)[1]
     with psycopg.connect(DB_DSN.rsplit("/", 1)[0] + "/postgres", autocommit=True) as conn:
         conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         conn.execute(f'CREATE DATABASE "{name}"')
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)
+    log = open(server_log, "w")
     processes = [
         subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level", "warning",
              "--timeout-keep-alive", "75"],
-            env={**os.environ, "INSTANCE_NAME": f"test{i}"},
+            env={**os.environ, "INSTANCE_NAME": f"test{i}"}, stderr=log,
         )
         for i, port in enumerate(PORTS, 1)
     ]
@@ -56,6 +64,9 @@ def servers():
             process.terminate()
         for process in processes:
             process.wait(10)
+        log.close()
+        if " ERROR " in (text := server_log.read_text()):
+            print(text, file=sys.stderr)
 
 
 def _wait_until_up(port: int) -> None:

@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     celery_broker_url: str = "redis://redis:6379/1"
     db_pool_size: int = 10  # per process: 2 instances x 2 workers x (10 + 5) connections
     instance_name: str = "backend"
+    log_level: str = "INFO"  # DEBUG also shows the way of every message through the system
 
     # Left empty, these are generated once by app.bootstrap and kept in a Docker volume.
     jwt_secret: str = ""

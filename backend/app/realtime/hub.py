@@ -101,8 +101,10 @@ class Hub:
     def add(self, connection: Connection) -> None:
         if isinstance(connection, VisitorConnection):
             self.visitors[connection.conversation_id].add(connection)
+            log.debug("Visitor connected, conversation %s", connection.conversation_id)
         else:
             self.staff.add(connection)
+            log.debug("Staff connected, user %s", connection.user_id)
 
     def remove(self, connection: Connection) -> None:
         connection.stop()
@@ -112,21 +114,27 @@ class Hub:
                 sockets.discard(connection)
                 if not sockets:
                     del self.visitors[connection.conversation_id]
+            log.debug("Visitor disconnected, conversation %s", connection.conversation_id)
         else:
             self.staff.discard(connection)
+            log.debug("Staff disconnected, user %s", connection.user_id)
 
     def all_connections(self) -> list[Connection]:
         return [*self.staff, *(c for group in self.visitors.values() for c in group)]
 
     def deliver(self, event: dict) -> None:
+        staff, visitors = [], []
         if event["data"] is not None:
+            staff = [connection for connection in self.staff if connection.wants(event)]
             text = json.dumps({"type": event["type"], "data": event["data"]})
-            for connection in list(self.staff):
-                if connection.wants(event):
-                    connection.send_text(text)
+            for connection in staff:
+                connection.send_text(text)
         if event["visitor_data"] is not None:
-            for connection in list(self.visitors.get(event["conversation_id"], ())):
+            visitors = list(self.visitors.get(event["conversation_id"], ()))
+            for connection in visitors:
                 connection.send(event["type"], event["visitor_data"])
+        log.debug("Received %s, conversation %s: sent to %d staff and %d visitor sockets",
+                  event["type"], event["conversation_id"], len(staff), len(visitors))
 
     async def reload_access(self, user_id: str | None = None) -> None:
         """Refresh permissions of connected staff; disconnect anyone no longer allowed in."""

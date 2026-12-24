@@ -7,6 +7,7 @@ Rule: any transaction that changes who owns a conversation runs inside assignmen
 is taken before any row is locked. One order everywhere means no double assignment and no deadlock.
 """
 import asyncio
+import logging
 import uuid
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
@@ -21,6 +22,8 @@ from app.models import Conversation, Inbox, InboxAgent, Message, User
 from app.models.user import assignment_seq
 from app.realtime import events
 from app.services.timeline import add_event
+
+log = logging.getLogger(__name__)
 
 ASSIGNMENT_LOCK = 72_01
 QUEUE_BATCH = 100
@@ -141,6 +144,7 @@ async def _run_pass() -> None:
                     _next_pass = None  # we read the queue now, so later callers need another pass
                     assigned, more = await _assign_batch(db)
                 for conversation, event in assigned:
+                    log.debug("Assigned conversation %s to %r", conversation.id, conversation.assignee.name)
                     await events.conversation_updated(conversation)
                     await events.message_created(conversation, event)
                 if not more:

@@ -63,12 +63,13 @@ async def test_transcript_is_retried_after_a_failure(api, sql, outbox):
     assert sql("SELECT status, attempts FROM transcripts") == [("sent", 3)]
 
 
-async def test_transcript_gives_up_eventually(api, sql, outbox):
+async def test_transcript_gives_up_eventually(api, sql, outbox, caplog):
     transcript_id = await resolved_chat(api, sql)
     outbox.failures = 100
     worker.send_transcript.apply(args=[transcript_id])
     assert outbox == []
     assert sql("SELECT status, attempts FROM transcripts") == [("failed", 6)]
+    assert f"Transcript {transcript_id} given up after 6 attempts" in caplog.text
 
 
 async def test_no_transcript_without_an_email(api, sql):

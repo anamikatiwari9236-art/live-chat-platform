@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
@@ -7,14 +6,15 @@ from sqlalchemy import text
 
 from app.api import agents, auth, conversations, inboxes, widget, ws
 from app.api.deps import Db
-from app.api.middleware import WidgetCorsMiddleware
+from app.api.middleware import RequestLogMiddleware, WidgetCorsMiddleware
 from app.core.config import get_settings
 from app.core.db import engine
+from app.core.logs import setup_logging
 from app.core.redis import redis
 from app.realtime.background import run_periodic_tasks
 from app.realtime.hub import hub
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+setup_logging()
 
 
 @asynccontextmanager
@@ -31,6 +31,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Live Chat API", version="1.0.0", lifespan=lifespan,
               docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 app.add_middleware(WidgetCorsMiddleware)
+app.add_middleware(RequestLogMiddleware)  # added last, so it is the outermost and sees everything
 for module in (auth, agents, inboxes, conversations, widget):
     app.include_router(module.router, prefix="/api")
 app.include_router(ws.router)

@@ -12,6 +12,7 @@ x-backend-env: &backend-env
   PUBLIC_WIDGET_URL: ${PUBLIC_URL:-http://localhost:8088}
   DEMO_ORIGINS: http://localhost:${DEMO_PORT:-8092},http://127.0.0.1:${DEMO_PORT:-8092}
   WEB_CONCURRENCY: ${BACKEND_WORKERS:-2}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
   DEFAULT_MAX_OPEN_CHATS: ${DEFAULT_MAX_OPEN_CHATS:-500}
   MAX_MESSAGE_LENGTH: ${MAX_MESSAGE_LENGTH:-4000}
   LOGIN_PER_MINUTE_PER_IP: ${LOGIN_PER_MINUTE_PER_IP:-100}
@@ -29,6 +30,8 @@ x-backend: &backend
   image: livechat-backend
   networks: [internal]
   restart: unless-stopped
+  # The log keeps the newest 30 MB of each container instead of growing forever.
+  logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
   volumes: ["app-secrets:/run/app-secrets"]
   depends_on: &backend-deps
     bootstrap: {condition: service_completed_successfully}

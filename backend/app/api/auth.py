@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select
 
@@ -12,6 +14,7 @@ from app.services.access import inbox_filter
 from app.services.assignment import process_queue
 
 router = APIRouter(tags=["auth"])
+log = logging.getLogger(__name__)
 
 
 @router.post("/auth/login", response_model=LoginOut)
@@ -24,8 +27,10 @@ async def login(body: LoginIn, request: Request, db: Db):
     password_ok = await verify_password(body.password, user.password_hash if user else None)
     if not password_ok or not user.is_active:
         await ratelimit.record_login_failure(body.email, ip)
+        log.warning("Sign-in failed for %s from %s", body.email, ip)
         raise HTTPException(401, "Wrong email or password")
     await ratelimit.clear_login_failures(body.email, ip)
+    log.info("%s signed in from %s", user.email, ip)
     return LoginOut(access_token=create_staff_token(user.id, user.token_version),
                     user=MeOut.model_validate(user))
 

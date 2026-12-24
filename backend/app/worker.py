@@ -1,4 +1,5 @@
 """Celery worker: emails a transcript when a conversation is resolved."""
+import logging
 import smtplib
 import uuid
 from datetime import datetime, timezone
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import Conversation, Inbox, Message, Transcript
 
+log = logging.getLogger(__name__)
 settings = get_settings()
 celery_app = Celery("livechat", broker=settings.celery_broker_url)
 celery_app.conf.update(
@@ -84,6 +86,7 @@ def send_transcript(self, transcript_id: str) -> str:
             if attempts >= settings.transcript_max_attempts:
                 transcript.status = "failed"
                 db.commit()
+                log.error("Transcript %s given up after %d attempts: %s", transcript_id, attempts, error)
                 return "failed"
             db.commit()
             raise self.retry(exc=error, countdown=min(5 * 2 ** (attempts - 1), 300))

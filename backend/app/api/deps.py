@@ -1,4 +1,5 @@
 """Shared dependencies: who is calling, and may they do this?"""
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Annotated
@@ -11,6 +12,8 @@ from app.core.db import get_db
 from app.core.errors import forbidden
 from app.core.security import read_staff_token, read_visitor_token
 from app.models import Inbox, User, Visitor
+
+log = logging.getLogger(__name__)
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 _bearer = HTTPBearer(auto_error=False)
@@ -54,7 +57,10 @@ async def require_admin(user: CurrentUser) -> User:
 
 
 def origin_allowed(inbox: Inbox, origin: str | None) -> bool:
-    return origin is not None and origin.lower() in inbox.allowed_origins
+    allowed = origin is not None and origin.lower() in inbox.allowed_origins
+    if not allowed:
+        log.warning("Widget refused: %.200r is not an allowed origin of inbox %r", origin, inbox.name)
+    return allowed
 
 
 def check_origin(request: Request, inbox: Inbox) -> None:

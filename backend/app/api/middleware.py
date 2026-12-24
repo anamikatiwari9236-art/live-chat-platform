@@ -1,8 +1,16 @@
+import logging
+import time
+from urllib.parse import quote
+
 from starlette.datastructures import MutableHeaders
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+log = logging.getLogger(__name__)
+
 WIDGET_PREFIX = "/api/widget/"
+HEALTH_PATH = "/api/health"
+SLOW_SECONDS = 1
 
 
 class WidgetCorsMiddleware:
@@ -41,3 +49,41 @@ class WidgetCorsMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_cors)
+
+
+class RequestLogMiddleware:
+    """Writes one line per HTTP request: what was asked, the answer and how long it took.
+
+    Slow requests and server errors are warnings, so they are easy to find. The query string is
+    left out, because it can hold personal data. quote() keeps a line break in the address from
+    starting a line that looks like one of ours.
+    """
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = time.perf_counter()
+        status = 500  # stays like this if the code fails before it answers
+
+        async def send_and_note_status(message: Message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_and_note_status)
+        finally:
+            seconds = time.perf_counter() - started
+            if status >= 500 or seconds > SLOW_SECONDS:
+                level = logging.WARNING
+            elif scope["path"] == HEALTH_PATH:  # Docker asks every few seconds
+                level = logging.DEBUG
+            else:
+                level = logging.INFO
+            log.log(level, "%s %.200s %d in %.0f ms",
+                    scope["method"], quote(scope["path"]), status, seconds * 1000)

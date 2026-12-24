@@ -66,6 +66,24 @@ docker compose run --rm --build tests
 The suite starts two real server processes on one database and one Redis, and talks to them over HTTP and
 WebSocket. It runs in four parallel workers, each with its own database. It does not touch the data of the running app.
 
+## Logs
+
+```
+docker compose logs -f backend1 backend2     # requests, warnings and errors
+docker compose logs -f worker                # transcript emails
+```
+
+| Level | What it shows |
+|---|---|
+| `INFO` | Every request with its answer and how long it took, and who signed in |
+| `WARNING` | Requests that failed or took more than a second, failed and locked sign-ins, refused websites, reached rate limits, a lost Redis connection |
+| `ERROR` | Unexpected errors with the full trace, and transcripts that could not be sent |
+| `DEBUG` | Off by default. The way of each message: stored, published, received by each process, sent to how many sockets |
+
+To follow one message, set `LOG_LEVEL=DEBUG` in `.env`, run `docker compose up -d` and look for the id of the
+conversation, which is also in the address of the dashboard page. Message text, passwords, tokens and query strings are
+never logged. Email addresses of staff and IP addresses appear with sign-ins.
+
 ## Load test
 
 With the stack running:
@@ -91,6 +109,7 @@ Copy `.env.example` to `.env` to change anything. All values are optional.
 | `JWT_SECRET`, `VISITOR_TOKEN_SECRET` | generated | Token signing keys |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | see above | First admin |
 | `BACKEND_WORKERS` | 2 | Processes per backend instance; each can use one CPU core |
+| `LOG_LEVEL` | `INFO` | `DEBUG` also logs the way of each message, see [Logs](#logs) |
 | `DEFAULT_MAX_OPEN_CHATS` | 500 | Limit for new agents; editable per agent |
 | `MAX_MESSAGE_LENGTH` | 4000 | Characters per message |
 | `LOGIN_PER_MINUTE_PER_IP` | 100 | Login attempts |
