@@ -259,3 +259,23 @@ class TransferIn(Body):
 
 class StatusIn(Body):
     status: Status
+
+
+# --- reports ---
+
+class AgentReport(Out):
+    id: uuid.UUID
+    name: str
+    chats: int  # assigned to this person now
+    answered: int  # chats in which this person gave the first reply
+    first_response_seconds: float | None  # the median of those, None if there are none
+
+
+class ReportOut(Out):
+    days: int
+    chats: int
+    resolved: int
+    unassigned: int
+    answered: int
+    first_response_seconds: float | None
+    agents: list[AgentReport]

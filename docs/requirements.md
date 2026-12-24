@@ -16,3 +16,4 @@ Taken from the assignment brief. "Where" names the module that owns the requirem
 | 10 | Transcript email in a worker, with retries, not sent twice | `worker.py` |
 | 11 | Load targets, instance kill, Redis restart, fairness 100 +/- 2 | `loadtest/`, results in `docs/load-test.md` |
 | 12 | Origin allowlist, visitor isolation, WS auth, XSS, rate limits, lockout, UUIDs | `api/deps.py`, `core/ratelimit.py`, widget |
+| + | Optional extra: reports page with chats per agent and first response time | `services/reports.py`, dashboard Reports page |

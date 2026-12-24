@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 from sqlalchemy import text
 
-from app.api import agents, auth, conversations, inboxes, widget, ws
+from app.api import agents, auth, conversations, inboxes, reports, widget, ws
 from app.api.deps import Db
 from app.api.middleware import RequestLogMiddleware, WidgetCorsMiddleware
 from app.core.config import get_settings
@@ -39,7 +39,7 @@ app = FastAPI(title="Live Chat API", version="1.0.0", lifespan=lifespan,
               docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 app.add_middleware(WidgetCorsMiddleware)
 app.add_middleware(RequestLogMiddleware)  # added last, so it is the outermost and sees everything
-for module in (auth, agents, inboxes, conversations, widget):
+for module in (auth, agents, inboxes, conversations, reports, widget):
     app.include_router(module.router, prefix="/api")
 app.include_router(ws.router)
 
