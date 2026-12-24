@@ -54,9 +54,10 @@ class WidgetCorsMiddleware:
 class RequestLogMiddleware:
     """Writes one line per HTTP request: what was asked, the answer and how long it took.
 
-    Slow requests and server errors are warnings, so they are easy to find. The query string is
-    left out, because it can hold personal data. quote() keeps a line break in the address from
-    starting a line that looks like one of ours.
+    Slow requests and server errors are warnings, so they are easy to find. Work that goes on in the
+    background after the answer is not counted, because nobody waits for it. The query string is left
+    out, because it can hold personal data. quote() keeps a line break in the address from starting a
+    line that looks like one of ours.
     """
 
     def __init__(self, app: ASGIApp):
@@ -67,18 +68,19 @@ class RequestLogMiddleware:
             await self.app(scope, receive, send)
             return
         started = time.perf_counter()
-        status = 500  # stays like this if the code fails before it answers
+        status, answered = 500, None  # stays like this if the code fails before it answers
 
-        async def send_and_note_status(message: Message) -> None:
-            nonlocal status
+        async def send_and_note(message: Message) -> None:
+            nonlocal status, answered
             if message["type"] == "http.response.start":
                 status = message["status"]
             await send(message)
+            answered = time.perf_counter()
 
         try:
-            await self.app(scope, receive, send_and_note_status)
+            await self.app(scope, receive, send_and_note)
         finally:
-            seconds = time.perf_counter() - started
+            seconds = (answered or time.perf_counter()) - started
             if status >= 500 or seconds > SLOW_SECONDS:
                 level = logging.WARNING
             elif scope["path"] == HEALTH_PATH:  # Docker asks every few seconds

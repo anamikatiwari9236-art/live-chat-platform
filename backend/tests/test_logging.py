@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.api import middleware
 from app.api.middleware import RequestLogMiddleware
 from app.core.db import engine
 from tests.helpers import ORIGIN
@@ -48,6 +49,21 @@ async def test_a_request_that_crashes_is_a_warning(caplog):
     with pytest.raises(RuntimeError):
         await RequestLogMiddleware(crash)({"type": "http", "method": "GET", "path": "/api/x"}, None, None)
     assert [(r.levelname, r.message[:14]) for r in caplog.records] == [("WARNING", "GET /api/x 500")]
+
+
+async def test_work_after_the_answer_is_not_part_of_the_request_time(caplog, monkeypatch):
+    async def answer_then_work(scope, receive, send):
+        await send({"type": "http.response.start", "status": 201})
+        await send({"type": "http.response.body"})
+        await asyncio.sleep(0.2)
+
+    async def send(message):
+        pass
+
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(middleware, "SLOW_SECONDS", 0.1)
+    await RequestLogMiddleware(answer_then_work)({"type": "http", "method": "POST", "path": "/api/x"}, None, send)
+    assert [(r.levelname, r.message[:15]) for r in caplog.records] == [("INFO", "POST /api/x 201")]
 
 
 async def test_failed_sign_ins_are_logged_without_the_password(api, server_log, written):

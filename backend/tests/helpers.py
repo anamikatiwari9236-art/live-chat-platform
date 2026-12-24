@@ -104,8 +104,15 @@ class Api:
         return response.json()["token"]
 
     async def start(self, token: str, answers: dict | None = None, on: int = 0, expect: int = 201) -> dict:
-        return (await self.call("POST", "/widget/conversations", token, origin=ORIGIN, on=on,
+        chat = (await self.call("POST", "/widget/conversations", token, origin=ORIGIN, on=on,
                                 expect=expect, json={"answers": answers or {}})).json()
+        await self.queue_processed()
+        return chat
+
+    async def queue_processed(self) -> None:
+        """The server looks for an agent after it has answered the visitor. Going online looks at
+        the queue too and answers only when that is done."""
+        await self.availability(self.admin, "online")
 
     async def chat(self, inbox: dict, answers: dict | None = None, on: int = 0) -> Chat:
         token = await self.visitor(inbox, on)

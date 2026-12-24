@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.db import AutocommitSession
 from app.core.errors import bad_request, conflict, not_found
 from app.models import Conversation, Inbox, Transcript, User, Visitor
 from app.realtime import events
@@ -28,8 +29,11 @@ async def _find(db: AsyncSession, *conditions) -> Conversation | None:
 
 
 async def start_conversation(db: AsyncSession, inbox: Inbox, visitor: Visitor,
-                             answers: list[dict]) -> Conversation:
-    """Save the conversation, then assign it. Repeating the call returns the active conversation."""
+                             answers: list[dict]) -> tuple[Conversation, bool]:
+    """Save the conversation as waiting, and say whether it is new.
+
+    Repeating the call returns the active conversation.
+    """
     is_active = (Conversation.visitor_id == visitor.id, Conversation.status != "resolved")
     name, email = visitor_identity(answers)
     conversation = Conversation(
@@ -41,13 +45,22 @@ async def start_conversation(db: AsyncSession, inbox: Inbox, visitor: Visitor,
         await db.commit()
     except IntegrityError:  # the unique index allows one active conversation: return that one
         await db.rollback()
-        return await _find(db, *is_active)
-    if inbox.auto_assign and conversation.id in await process_queue():
-        return conversation
-    conversation = await _find(db, Conversation.id == conversation.id)
-    if conversation.assignee is None:  # otherwise the assignment has already announced it
-        await events.conversation_updated(conversation)
-    return conversation
+        return await _find(db, *is_active), False
+    return conversation, True
+
+
+async def find_agent(conversation_id: uuid.UUID) -> None:
+    """Assign a new conversation, or tell the team that it is waiting.
+
+    Runs after the visitor has got their answer, which does not depend on it. If this process
+    stops before that, the next regular look at the queue finds the conversation.
+    """
+    if conversation_id in await process_queue():
+        return
+    async with AutocommitSession() as db:
+        still_waiting = await _find(db, Conversation.id == conversation_id, Conversation.assignee_id.is_(None))
+    if still_waiting:  # otherwise another process has assigned and announced it
+        await events.conversation_updated(still_waiting)
 
 
 async def transfer(db: AsyncSession, user: User, conversation_id: uuid.UUID,

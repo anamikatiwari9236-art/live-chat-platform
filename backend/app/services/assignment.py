@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 ASSIGNMENT_LOCK = 72_01
 QUEUE_BATCH = 100
+LOOK_AGAIN = 0.05  # seconds
 WAITING = (Conversation.status == "open", Conversation.assignee_id.is_(None), Inbox.auto_assign)
 
 _local_turn = asyncio.Lock()
@@ -35,18 +36,21 @@ _next_pass: asyncio.Task | None = None
 
 
 @asynccontextmanager
-async def assignment_lock(db: AsyncSession) -> AsyncIterator[None]:
+async def assignment_lock(db: AsyncSession, wait: bool = True) -> AsyncIterator[bool]:
     """Run the block as one transaction while no other assignment happens on any instance.
 
     The PostgreSQL lock works across instances. Callers on this instance first line up in memory,
     so only one of them holds a database connection while waiting; otherwise a burst of new chats
     would use up the connection pool and stall every other request.
+
+    With `wait=False` the block gets False when another process has the lock, and must not assign.
     """
     await db.commit()  # only reads so far: hand the connection back while we wait
     async with _local_turn:
-        await db.execute(select(func.pg_advisory_xact_lock(ASSIGNMENT_LOCK)))
+        take = func.pg_advisory_xact_lock if wait else func.pg_try_advisory_xact_lock
+        taken = await db.scalar(select(take(ASSIGNMENT_LOCK)))
         try:
-            yield
+            yield wait or taken
         except BaseException:
             await db.rollback()
             raise
@@ -170,8 +174,13 @@ async def _run_pass() -> set[uuid.UUID]:
                 if not counts:  # perhaps another process assigned our conversations with its own
                     return done
                 total = sum(counts.values())
-                async with SessionLocal() as db, assignment_lock(db):
-                    assigned = await _assign_batch(db, counts, min(total, QUEUE_BATCH))
+                async with SessionLocal() as db, assignment_lock(db, wait=False) as our_turn:
+                    assigned = await _assign_batch(db, counts, min(total, QUEUE_BATCH)) if our_turn else []
+                if not our_turn:
+                    # Another process is assigning, and most likely takes ours as well. Waiting for the
+                    # lock would only make a queue of processes that then find nothing left to do.
+                    await asyncio.sleep(LOOK_AGAIN)
+                    continue
                 for conversation, _ in assigned:
                     log.debug("Assigned conversation %s to %r", conversation.id, conversation.assignee.name)
                     done.add(conversation.id)

@@ -65,7 +65,8 @@ the network.
 
 An assignment takes a PostgreSQL advisory lock that both instances share, so only one happens at a time.
 
-1. A new conversation is saved as open and unassigned: it is waiting.
+1. A new conversation is saved as open and unassigned: it is waiting. The visitor gets an answer now, and the next steps
+   follow in the background.
 2. Take the lock. Read the waiting conversations, oldest first, and the online agents who are below their limit.
 3. For each conversation choose, among the agents with access to its inbox, the one who was assigned a chat longest ago,
    and give them the next number from a sequence.
@@ -73,9 +74,11 @@ An assignment takes a PostgreSQL advisory lock that both instances share, so onl
 5. Tell the new agents and the admins, with one Redis call for the whole batch.
 
 With no eligible agent the conversation keeps waiting. The queue is processed again when an agent comes online, a chat
-ends, access changes, and every 10 seconds as a safety net. Assigning in batches matters because each commit has to
-reach the disk: one commit per chat while holding the lock was too slow for 20 chats per second. Transfers, status changes and
-access changes take the same lock first, so a chat cannot be handed to an agent who is being removed.
+ends, access changes, and every 10 seconds as a safety net, for example when an instance stops right after step 1.
+Assigning in batches matters because each commit has to reach the disk: one commit per chat while holding the lock was
+too slow for 20 chats per second. A process that finds the lock taken looks at the queue again 50 ms later. By then the
+other process has usually assigned its chats too. Transfers, status changes and access changes take the same lock first
+and do wait for it, so a chat cannot be handed to an agent who is being removed.
 
 **Cost:** only one batch is assigned at a time in the whole system. A much larger system would use one lock per inbox.
 

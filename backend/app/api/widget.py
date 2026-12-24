@@ -2,7 +2,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -17,7 +17,7 @@ from app.schemas.widget import (
     SessionIn, SessionOut, StartConversationIn, VisitorConversationOut, VisitorMessageOut, WidgetConfigOut,
 )
 from app.services import messages
-from app.services.conversations import start_conversation
+from app.services.conversations import find_agent, start_conversation
 from app.services.prechat import PrechatError, validate_answers
 
 router = APIRouter(prefix="/widget", tags=["widget"])
@@ -65,7 +65,8 @@ async def create_session(body: SessionIn, request: Request, db: AutocommitDb):
 
 
 @router.post("/conversations", response_model=VisitorConversationOut, status_code=201)
-async def create_conversation(body: StartConversationIn, session: CurrentVisitor, db: AutocommitDb):
+async def create_conversation(body: StartConversationIn, session: CurrentVisitor, db: AutocommitDb,
+                              after_answer: BackgroundTasks):
     """Start a chat. If the visitor already has an active one, that one is returned."""
     _check_enabled(session.inbox)
     fields: list[PrechatField] = []
@@ -77,7 +78,10 @@ async def create_conversation(body: StartConversationIn, session: CurrentVisitor
         answers = validate_answers(fields, body.answers)
     except PrechatError as error:
         raise HTTPException(422, {"message": str(error), "fields": error.errors}) from None
-    return await start_conversation(db, session.inbox, session.visitor, answers)
+    conversation, is_new = await start_conversation(db, session.inbox, session.visitor, answers)
+    if is_new:
+        after_answer.add_task(find_agent, conversation.id)
+    return conversation
 
 
 async def _own_conversation(db: AutocommitDb, session: CurrentVisitor, conversation_id: uuid.UUID) -> Conversation:

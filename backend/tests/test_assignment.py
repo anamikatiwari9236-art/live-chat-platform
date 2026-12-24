@@ -1,7 +1,11 @@
 import asyncio
 from collections import Counter
 
-from tests.helpers import Chat
+import psycopg
+
+from app.services.assignment import ASSIGNMENT_LOCK
+from tests.conftest import DB_DSN
+from tests.helpers import ORIGIN, Chat
 
 
 async def start_many(api, inbox, count) -> list[Chat]:
@@ -105,6 +109,19 @@ async def test_an_automatic_assignment_is_announced_to_the_new_agent_and_admins_
         waiting = await api.chat(inbox)  # no agent can take it, so the whole team hears of it
         updates = [f["data"]["id"] for f in await cats.drain() if f["type"] == "conversation.updated"]
         assert updates == [waiting.id]
+
+
+async def test_a_visitor_does_not_wait_for_the_assignment(api):
+    inbox = await api.inbox()
+    await api.agent("Bob", inbox)
+    token = await api.visitor(inbox)
+    with psycopg.connect(DB_DSN) as slow_assignment:
+        slow_assignment.execute("SELECT pg_advisory_xact_lock(%s)", [ASSIGNMENT_LOCK])
+        chat = (await api.call("POST", "/widget/conversations", token, origin=ORIGIN, json={"answers": {}},
+                               expect=201)).json()
+        assert await api.assignee(chat["id"]) is None
+    await api.queue_processed()
+    assert await api.assignee(chat["id"]) == "Bob"
 
 
 async def test_auto_assignment_can_be_turned_off_and_on(api):
