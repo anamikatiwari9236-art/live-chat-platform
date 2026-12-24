@@ -40,6 +40,7 @@ start to use something else.
 - [Database schema](docs/database.md): ER diagram and indexes
 - [WebSocket events](docs/websocket-events.md): every event and payload
 - [Technical decisions](docs/decisions.md): what was chosen, why, and the cost
+- [Load test](docs/load-test.md): results, what broke first and what changed
 - [Requirement checklist](docs/requirements.md)
 
 ## Folders
@@ -95,7 +96,8 @@ docker compose run --rm --build loadtest python fairness.py      # 1,000 chats o
 ```
 
 Results are written to `loadtest/results`. After each run `verify.py` compares every message that clients saw
-with the database, to count lost and duplicated messages.
+with the database, to count lost and duplicated messages. The results so far, and what they changed, are in
+[docs/load-test.md](docs/load-test.md).
 
 ## Configuration
 

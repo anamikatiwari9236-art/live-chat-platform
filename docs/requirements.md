@@ -14,5 +14,5 @@ Taken from the assignment brief. "Where" names the module that owns the requirem
 | 8 | Conversation list filters, conversation view, open/pending/resolved, reopen | `api/conversations.py`, dashboard |
 | 9 | Staff-only timeline events, one per change | `services/timeline.py` |
 | 10 | Transcript email in a worker, with retries, not sent twice | `worker.py` |
-| 11 | Load targets, instance kill, Redis restart, fairness 100 +/- 2 | `loadtest/` |
+| 11 | Load targets, instance kill, Redis restart, fairness 100 +/- 2 | `loadtest/`, results in `docs/load-test.md` |
 | 12 | Origin allowlist, visitor isolation, WS auth, XSS, rate limits, lockout, UUIDs | `api/deps.py`, `core/ratelimit.py`, widget |

@@ -1,0 +1,11 @@
+Load agent 0         100
+Load agent 1         100
+Load agent 2         100
+Load agent 3         100
+Load agent 4         100
+Load agent 5         100
+Load agent 6         100
+Load agent 7         100
+Load agent 8         100
+Load agent 9         100
+RESULT: OK

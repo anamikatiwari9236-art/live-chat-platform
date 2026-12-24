@@ -1,0 +1,6 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,/api/conversations/[id]/messages,HTTPError('504 Server Error: Gateway Time-out for url: /api/conversations/[id]/messages'),4,2026-12-24T20:21:25Z,2026-12-24T20:21:26Z
+POST,/api/conversations/[id]/messages,HTTPError('502 Server Error: Bad Gateway for url: /api/conversations/[id]/messages'),1,2026-12-24T20:21:20Z,2026-12-24T20:21:20Z
+GET,/api/conversations?view=mine&status=open,HTTPError('504 Server Error: Gateway Time-out for url: /api/conversations?view=mine&status=open'),5,2026-12-24T20:21:25Z,2026-12-24T20:21:26Z
+GET,/api/conversations/[id]/messages,HTTPError('504 Server Error: Gateway Time-out for url: /api/conversations/[id]/messages'),13,2026-12-24T20:21:25Z,2026-12-24T20:21:26Z
+POST,/api/widget/conversations,HTTPError('504 Server Error: Gateway Time-out for url: /api/widget/conversations'),20,2026-12-24T20:21:25Z,2026-12-24T20:21:27Z

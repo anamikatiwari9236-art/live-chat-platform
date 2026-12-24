@@ -1,0 +1,16 @@
+all REST requests, ms (p50, p95, p99)         (670, 4200, 6600)
+conversations started                         1512
+conversations unassigned                      0
+conversations assigned more than once         0
+chats per agent (min, max)                    (30, 31)
+seconds until assigned (p50, p95, max)        (0.39, 0.9, 1.61)
+messages acknowledged to visitors             23709
+acknowledged but not stored (lost)            0
+acknowledged but never reached the agent      0
+stored twice                                  0
+conversations with a gap in seq               0
+client disconnects                            0
+clients that came back                        0
+seconds without connection (median, max)      None
+
+RESULT: OK
