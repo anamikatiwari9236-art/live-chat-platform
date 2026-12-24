@@ -41,8 +41,7 @@ async def _flush_unique_email(db: AsyncSession) -> None:
 async def _announce(user_id: uuid.UUID, released: list) -> None:
     await events.access_changed(user_id)
     for conversation, event in released:
-        await events.conversation_updated(conversation)
-        await events.message_created(conversation, event)
+        await events.conversation_updated(conversation, event)
     await process_queue()
 
 

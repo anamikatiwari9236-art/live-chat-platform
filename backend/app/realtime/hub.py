@@ -124,15 +124,14 @@ class Hub:
 
     def deliver(self, event: dict) -> None:
         staff, visitors = [], []
-        if event["data"] is not None:
+        if event["staff_frame"]:
             staff = [connection for connection in self.staff if connection.wants(event)]
-            text = json.dumps({"type": event["type"], "data": event["data"]})
-            for connection in staff:
-                connection.send_text(text)
-        if event["visitor_data"] is not None:
+        if event["visitor_frame"]:
             visitors = list(self.visitors.get(event["conversation_id"], ()))
-            for connection in visitors:
-                connection.send(event["type"], event["visitor_data"])
+        for connection in staff:
+            connection.send_text(event["staff_frame"])
+        for connection in visitors:
+            connection.send_text(event["visitor_frame"])
         log.debug("Received %s, conversation %s: sent to %d staff and %d visitor sockets",
                   event["type"], event["conversation_id"], len(staff), len(visitors))
 
@@ -171,7 +170,8 @@ class Hub:
                                 await self.resync()
                             subscribed_before = True
                         elif message["type"] == "message":
-                            await self._handle(json.loads(message["data"]))
+                            for event in json.loads(message["data"]):
+                                await self._handle(event)
             except (RedisError, OSError) as error:
                 log.warning("Redis subscription lost (%s), reconnecting", error)
             except Exception:
@@ -183,11 +183,13 @@ class Hub:
     async def _handle(self, event: dict) -> None:
         if event["type"] == "access.changed":
             await self.reload_access(event["user_id"])
+        elif event["type"] == "resync":
+            await self.resync()
         else:
             self.deliver(event)
 
     async def resync(self) -> None:
-        log.info("Redis subscription restored, asking clients to resync")
+        log.info("Live events may have been missed, asking clients to resync")
         await self.reload_access()
         for connection in self.all_connections():
             connection.send("resync")

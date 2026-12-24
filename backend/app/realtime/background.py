@@ -43,6 +43,7 @@ async def run_periodic_tasks() -> None:
         await asyncio.sleep(INTERVAL)
         try:
             hub.close_expired()
+            await events.retry_resync()
             await process_queue()
             await requeue_stale_transcripts()
             await touch_presence({c.user_id for c in hub.staff})

@@ -1,5 +1,9 @@
 import asyncio
+import json
+import os
 import uuid
+
+import redis
 
 from tests.helpers import ORIGIN
 
@@ -53,6 +57,18 @@ async def test_reconnect_returns_exactly_what_was_missed(api):
         assert (await visitor.wait_for("ready"))["unread"] == 2
         sync = await visitor.wait_for("messages.sync")
     assert [m["body"] for m in sync["messages"]] == ["one", "two"]
+
+
+async def test_everyone_is_asked_to_resync_when_events_were_missed(api):
+    inbox = await api.inbox()
+    bob = await api.agent("Bob", inbox)
+    chat = await api.chat(inbox)
+    async with api.visitor_socket(chat) as visitor, api.staff_socket(bob, on=1) as staff:
+        # What an instance sends after it could not publish something.
+        with redis.Redis.from_url(os.environ["REDIS_URL"]) as client:
+            client.publish(os.environ["EVENT_CHANNEL"], json.dumps([{"type": "resync"}]))
+        await visitor.wait_for("resync")
+        await staff.wait_for("resync")
 
 
 async def test_long_history_is_sent_in_ordered_pages(api, sql):

@@ -5,26 +5,31 @@ import logging
 from fastapi import HTTPException
 from redis.exceptions import RedisError
 
+from app.core.batching import Batcher
 from app.core.config import get_settings
 from app.core.redis import redis
 
 log = logging.getLogger(__name__)
 
 
-async def _increment(key: str, window: int) -> int:
-    async with redis.pipeline(transaction=True) as pipe:
-        pipe.incr(key)
-        pipe.expire(key, window, nx=True)
-        count, _ = await pipe.execute()
-    return count
+async def _increment_all(counters: list[tuple[str, int]]) -> list[int]:
+    async with redis.pipeline(transaction=False) as pipe:
+        for key, window in counters:
+            pipe.incr(key)
+            pipe.expire(key, window, nx=True)
+        replies = await pipe.execute()
+    return replies[::2]  # the new counts, without the replies to EXPIRE
+
+
+_increment = Batcher(_increment_all)  # takes (key, window in seconds), returns the new count
 
 
 async def allow(name: str, who: str, limit: int, window: int) -> bool:
     """Return False once `who` exceeds `limit` calls in `window` seconds."""
     try:
-        count = await _increment(f"rl:{name}:{who}", window)
-    except RedisError:
-        log.warning("Redis unavailable, rate limit %s not enforced", name)
+        count = await _increment((f"rl:{name}:{who}", window))
+    except RedisError as error:
+        log.warning("Redis unavailable (%s), rate limit %s not enforced", error, name)
         return True
     if count == limit + 1:  # only the first time, or a flood would fill the log
         log.warning("Rate limit %s reached by %s", name, who)
@@ -58,7 +63,7 @@ async def check_login_lock(email: str, ip: str) -> None:
 async def record_login_failure(email: str, ip: str) -> None:
     try:
         for key in _failure_keys(email, ip):
-            await _increment(key, get_settings().login_lock_seconds)
+            await _increment((key, get_settings().login_lock_seconds))
     except RedisError:
         pass
 
