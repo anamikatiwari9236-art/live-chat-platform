@@ -158,7 +158,7 @@ export default function ConversationView({ id, user, back }) {
           </div>
         )}
         <Timeline rows={rows} visitorName={name} firstNew={firstNew} typing={typing === 'visitor' ? name : typing} />
-        <Composer id={id} resolved={isResolved} onSent={(row) => { setFirstNew(null); addRows([row]); }} />
+        <Composer id={id} limit={user.max_message_length} resolved={isResolved} onSent={(row) => { setFirstNew(null); addRows([row]); }} />
       </section>
       <VisitorDetails conversation={conversation} shown={showDetails} onClose={() => setShowDetails(false)}>
         {!isResolved && (

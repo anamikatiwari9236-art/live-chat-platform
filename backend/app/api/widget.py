@@ -43,6 +43,7 @@ async def get_config(request: Request, db: Db, key: Annotated[str, Query(max_len
     return WidgetConfigOut(
         enabled=inbox.is_enabled, name=inbox.name, greeting=inbox.greeting,
         theme_color=inbox.theme_color, prechat_enabled=inbox.prechat_enabled,
+        max_message_length=get_settings().max_message_length,
         fields=[PrechatFieldOut.model_validate(f) for f in fields],
     )
 

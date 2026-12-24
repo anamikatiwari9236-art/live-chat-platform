@@ -7,7 +7,7 @@ from app.core.config import get_settings
 from app.core.security import create_staff_token, verify_password
 from app.models import Inbox, User
 from app.realtime import events
-from app.schemas.staff import AvailabilityIn, InboxRef, LoginIn, LoginOut, UserOut
+from app.schemas.staff import AvailabilityIn, InboxRef, LoginIn, LoginOut, MeOut
 from app.services.access import inbox_filter
 from app.services.assignment import process_queue
 
@@ -27,10 +27,10 @@ async def login(body: LoginIn, request: Request, db: Db):
         raise HTTPException(401, "Wrong email or password")
     await ratelimit.clear_login_failures(body.email, ip)
     return LoginOut(access_token=create_staff_token(user.id, user.token_version),
-                    user=UserOut.model_validate(user))
+                    user=MeOut.model_validate(user))
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me", response_model=MeOut)
 async def me(user: CurrentUser):
     return user
 
@@ -41,7 +41,7 @@ async def my_inboxes(user: CurrentUser, db: Db):
     return (await db.scalars(select(Inbox).where(inbox_filter(user, Inbox.id)).order_by(Inbox.name))).all()
 
 
-@router.put("/me/availability", response_model=UserOut)
+@router.put("/me/availability", response_model=MeOut)
 async def set_availability(body: AvailabilityIn, user: CurrentUser, db: Db):
     user.availability = body.availability
     await db.commit()

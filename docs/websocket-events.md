@@ -28,11 +28,11 @@ The `Origin` header must be on the inbox's allowlist, and the conversation must 
 | `messages.sync` | `messages` (list of visitor messages), `has_more` |
 | `message.created` | a visitor message |
 | `message.ack` | `client_id` and the stored message. Sent after the commit |
-| `message.error` | `client_id`, `code` (`rate_limited`, `rejected`, `server_error`), `message`, `retry` |
+| `message.error` | `client_id`, `code` (`rate_limited`, `rejected`, `server_error`), `message`, `retry`. Without `retry` the message is never accepted, for example because it is too long |
 | `conversation.status` | `status` |
 | `typing` | `is_typing` |
 | `resync` | Events may have been missed: send `sync` |
-| `error` | `code`, `message` for a frame that is not valid |
+| `error` | `code`, `message` for any other frame that is not valid |
 | `pong` | |
 
 Visitor message: `id`, `seq`, `sender_type` (`visitor` or `staff`), `sender_name`, `body`, `created_at`.

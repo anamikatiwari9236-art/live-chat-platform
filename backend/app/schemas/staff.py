@@ -80,10 +80,15 @@ class UserOut(Out):
     max_open_chats: int
 
 
+class MeOut(UserOut):
+    """The signed-in user, plus the limit for the reply box."""
+    max_message_length: int = Field(default_factory=lambda: get_settings().max_message_length)
+
+
 class LoginOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
-    user: UserOut
+    user: MeOut
 
 
 class AvailabilityIn(Body):

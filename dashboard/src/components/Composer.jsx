@@ -3,10 +3,9 @@ import { api, newId } from '../api.js';
 import { useSocket } from '../socket.jsx';
 import { Icon, Tabs } from './ui.jsx';
 
-const LIMIT = 4000;
 const drafts = new Map(); // conversation id -> { text, kind }, so switching chats does not lose it
 
-export default function Composer({ id, resolved, onSent }) {
+export default function Composer({ id, limit, resolved, onSent }) {
   const { send } = useSocket();
   const [draft, setDraft] = useState(drafts.get(id) || { text: '', kind: 'message' });
   const [error, setError] = useState('');
@@ -56,13 +55,13 @@ export default function Composer({ id, resolved, onSent }) {
     <form className={isNote ? 'composer internal' : 'composer'} onSubmit={submit}>
       {error && <p className="error" role="alert">{error}</p>}
       <textarea ref={box}
-        aria-label={isNote ? 'Internal note' : 'Reply'} rows={1} maxLength={LIMIT} value={text} onChange={onChange} disabled={blocked}
+        aria-label={isNote ? 'Internal note' : 'Reply'} rows={1} maxLength={limit} value={text} onChange={onChange} disabled={blocked}
         placeholder={blocked ? 'This chat is resolved. Reopen it to reply.' : isNote ? 'Write a note. Only your team can see it.' : 'Write a reply'}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
       />
       <div className="composer-row">
         <Tabs items={{ message: 'Reply', note: 'Internal note' }} value={kind} onChange={(value) => setDraft({ text, kind: value })} />
-        <small className="only-wide">{LIMIT - text.length < 300 ? `${LIMIT - text.length} characters left` : 'Shift + Enter for a new line'}</small>
+        <small className="only-wide">{limit - text.length < 300 ? `${limit - text.length} characters left` : 'Shift + Enter for a new line'}</small>
         <button className="primary" disabled={blocked || busy || !text.trim()}>
           <Icon name={isNote ? 'lock' : 'send'} />{isNote ? 'Add note' : 'Send'}
         </button>

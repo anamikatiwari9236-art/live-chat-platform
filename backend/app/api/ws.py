@@ -61,8 +61,16 @@ async def _frames(connection: Connection, adapter):
         try:
             frame = adapter.validate_json(text)
         except ValidationError as error:
-            reason = error.errors(include_url=False, include_input=False, include_context=False)[0]["msg"]
-            connection.send("error", {"code": "invalid_frame", "message": reason})
+            problem = error.errors(include_url=False, include_input=False, include_context=False)[0]
+            if client_id := frames.message_id(text):
+                reason = problem["msg"]
+                if problem["type"] == "string_too_long":
+                    reason = f"Your message is too long. The limit is {get_settings().max_message_length} characters."
+                connection.send("message.error", {
+                    "client_id": client_id, "code": "rejected", "message": reason, "retry": False,
+                })
+            else:
+                connection.send("error", {"code": "invalid_frame", "message": problem["msg"]})
             continue
         if frame.type == "ping":
             connection.send("pong")

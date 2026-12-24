@@ -1,5 +1,6 @@
 import pytest
 
+from app.core.config import get_settings
 from tests.helpers import ORIGIN, close_code
 
 
@@ -28,6 +29,12 @@ async def test_other_origins_are_rejected_by_the_server(api, origin):
 async def test_allowed_origin_gets_cors_header(api):
     response = await get_config(api, await api.inbox(), expect=200)
     assert response.headers["access-control-allow-origin"] == ORIGIN
+
+
+async def test_both_text_boxes_get_the_message_limit_from_the_server(api):
+    limit = get_settings().max_message_length
+    assert (await get_config(api, await api.inbox(), expect=200)).json()["max_message_length"] == limit
+    assert (await api.call("GET", "/me", api.admin.token, expect=200)).json()["max_message_length"] == limit
 
 
 async def test_disabled_inbox_cannot_start_chats(api):

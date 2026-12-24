@@ -18,6 +18,7 @@
   // ---------- state ----------
   var saved = load();            // {token, conversationId, outbox: [{client_id, body}]}
   var config = null;
+  var refusal = '';              // why the server did not take the last message
   var messages = new Map();      // seq -> message; the key removes duplicates
   var status = 'open';
   var unread = 0;
@@ -153,7 +154,7 @@
       case 'message.error':
         clearTimeout(ackTimer);
         if (data.retry) { ackTimer = setTimeout(flushOutbox, 3000); }
-        else { dequeue(data.client_id); showNotice(data.message); render(); flushOutbox(); }
+        else { giveBack(data); render(); flushOutbox(); }
         break;
       case 'conversation.status':
         status = data.status; render();
@@ -183,6 +184,13 @@
     saved.outbox = saved.outbox.filter(function (m) { return m.client_id !== clientId; });
     save();
   }
+  // The server will never take this message: say why, and put the text back to be changed.
+  function giveBack(data) {
+    var message = saved.outbox.find(function (m) { return m.client_id === data.client_id; });
+    if (message && !ui.input.value) ui.input.value = message.body;
+    refusal = data.message;
+    dequeue(data.client_id);
+  }
   function markRead() {
     if (isOpen && !document.hidden && unread) { unread = 0; send({ type: 'read' }); }
   }
@@ -190,7 +198,7 @@
   function forgetConversation(dropToken) {
     saved.conversationId = null;
     if (dropToken) saved.token = null;
-    saved.outbox = []; save();
+    saved.outbox = []; save(); refusal = '';
     messages.clear(); status = 'open'; unread = 0;
     if (socket) { var old = socket; socket = null; ready = false; clearInterval(pingTimer); old.close(); }
     showConnection(true);
@@ -280,7 +288,7 @@
     ui.body = el('div', { className: 'body' });
     ui.body.setAttribute('aria-live', 'polite');
     ui.typing = el('div', { className: 'typing', textContent: 'Typing…', hidden: true });
-    ui.input = el('textarea', { rows: 1, maxLength: 4000, placeholder: 'Type a message' });
+    ui.input = el('textarea', { rows: 1, placeholder: 'Type a message' });
     ui.input.setAttribute('aria-label', 'Message');
     ui.input.oninput = onTyping;
     ui.input.onkeydown = function (e) {
@@ -333,6 +341,7 @@
     ui.host.style.setProperty('--on', textColorFor(config.theme_color));
     ui.title.textContent = config.name;
     ui.initials.textContent = config.name.split(/\s+/).slice(0, 2).map(function (w) { return Array.from(w)[0] || ''; }).join('').toUpperCase();
+    ui.input.maxLength = config.max_message_length;
     if (!ui.sub.textContent) showConnection(true);
     ui.badge.textContent = unread;
     ui.badge.hidden = !unread || isOpen;
@@ -427,6 +436,7 @@
       nodes.push(el('div', { className: 'msg mine waiting', textContent: m.body }));
     });
     if (saved.outbox.length && !ready) nodes.push(el('div', { className: 'who right', textContent: 'Waiting to send' }));
+    if (refusal) nodes.push(el('div', { className: 'info error', textContent: refusal }));
     if (ended) {
       nodes.push(el('div', { className: 'info', textContent: 'This chat has ended.' }));
       nodes.push(el('button', {
@@ -463,7 +473,7 @@
       catch (error) { showNotice(error.message); return; }
       finally { ui.sendButton.disabled = false; }
     }
-    ui.input.value = '';
+    ui.input.value = ''; refusal = '';
     saved.outbox.push({ client_id: uuid(), body: body });
     followNext = true;
     save(); render();

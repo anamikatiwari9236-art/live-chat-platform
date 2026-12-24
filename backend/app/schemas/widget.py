@@ -14,6 +14,7 @@ class WidgetConfigOut(BaseModel):
     greeting: str
     theme_color: str
     prechat_enabled: bool
+    max_message_length: int
     fields: list[PrechatFieldOut]
 
 
