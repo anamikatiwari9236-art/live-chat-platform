@@ -48,7 +48,7 @@ start to use something else.
 | Folder | Contents |
 |---|---|
 | `backend/app/api` | HTTP routes and WebSocket endpoints: input, authentication, output |
-| `backend/app/services` | Business rules: access, assignment, messages, conversations, form validation |
+| `backend/app/services` | Business rules: access, assignment, messages, conversations, form validation, reports |
 | `backend/app/realtime` | Redis events, connected sockets, periodic tasks |
 | `backend/app/models`, `schemas`, `core` | Tables, request and response bodies, configuration and security |
 | `backend/app/worker.py` | Celery job for transcript emails |
@@ -142,7 +142,7 @@ presence, rate limits and the job queue.
 
 ## Known gaps
 
-- Optional extras are not built: AI bot, canned replies, attachments, reports.
+- Of the optional extras only the reports page is built. AI bot, canned replies and attachments are not.
 - No password reset by email and no refresh tokens. An admin sets passwords; a login lasts 8 hours.
 - When an agent goes offline, chats already assigned to them stay with them until someone transfers them.
 - New messages in chats that are unassigned or belong to somebody else are pushed only to staff who have that chat

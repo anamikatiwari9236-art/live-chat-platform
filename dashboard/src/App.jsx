@@ -8,6 +8,7 @@ import Conversations from './pages/Conversations.jsx';
 import Inboxes from './pages/Inboxes.jsx';
 import Login from './pages/Login.jsx';
 import Overview from './pages/Overview.jsx';
+import Reports from './pages/Reports.jsx';
 import { SocketProvider, useSocket } from './socket.jsx';
 import useMyUnread from './useMyUnread.js';
 
@@ -16,6 +17,7 @@ const PAGES = [
   { path: '/conversations', label: 'Conversations', short: 'Chats', icon: 'chat' },
   { path: '/inboxes', label: 'Inboxes', icon: 'inbox', admin: true },
   { path: '/agents', label: 'Agents', icon: 'people', admin: true },
+  { path: '/reports', label: 'Reports', icon: 'chart', admin: true },
 ];
 const STATUSES = { online: 'Online', busy: 'Busy', offline: 'Offline' };
 
@@ -122,6 +124,7 @@ function Layout({ user, setUser }) {
           {isAdmin && <Route path="/overview" element={<Overview user={user} />} />}
           {isAdmin && <Route path="/inboxes/:id?" element={<Inboxes />} />}
           {isAdmin && <Route path="/agents" element={<Agents me={user} />} />}
+          {isAdmin && <Route path="/reports" element={<Reports />} />}
           <Route path="*" element={<Navigate to={isAdmin ? '/overview' : '/conversations'} replace />} />
         </Routes>
       </div>

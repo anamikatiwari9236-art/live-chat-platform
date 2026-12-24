@@ -5,6 +5,7 @@ import { capital } from '../format.js';
 // Line icons on a 24 x 24 grid, drawn in the current text colour.
 const ICONS = {
   back: 'M14.5 5.5L8 12l6.5 6.5',
+  chart: 'M5.5 20v-7M12 20V4M18.5 20v-11',
   chat: 'M4 5h16v11H10l-6 4V5ZM8.5 9.5h7M8.5 12.5h4',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   chevron: 'M7 10l5 5 5-5',

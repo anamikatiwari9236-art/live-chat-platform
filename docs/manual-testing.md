@@ -70,6 +70,14 @@ For 30 chats over 3 agents and for simultaneous chats on both instances, use the
 | Keep a chat open as Asha, switch to another browser tab and send a message as the visitor | It counts as unread until Asha comes back to the tab |
 | Open the same chat in two tabs of one agent | Reading it in one tab clears the number in the other |
 
+### Reports
+
+| Do | Expect |
+|---|---|
+| As a visitor, send a message in a new chat. Reply as the agent after about 20 seconds. As admin, open **Reports** | The chat counts for that agent, with a first response time of about 20 seconds |
+| Add an internal note in a chat nobody has answered | "Answered" does not change: the visitor cannot see a note |
+| Choose **30 days** | The same numbers for a longer period |
+
 ## 5. Permissions
 
 1. As admin, give Chen access to "Shop B" only. Chen's list no longer shows chats of the demo website, immediately.

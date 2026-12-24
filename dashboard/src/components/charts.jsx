@@ -30,13 +30,18 @@ export function Columns({ data, unit }) {
   );
 }
 
+/* One bar with its value next to it. */
+export const Bar = ({ value, max, text = value }) => (
+  <div className="bar">{value > 0 && <i style={{ width: `${(value / max) * 100}%` }} />}<b>{text}</b></div>
+);
+
 /* `data`: [{ label, value }], longest first. */
 export function Bars({ data }) {
   const max = Math.max(...data.map((d) => d.value), 1);
   return (
     <ul className="bars">
       {data.map((d) => (
-        <li key={d.label}><span title={d.label}>{d.label}</span><div><i style={{ width: `${(d.value / max) * 100}%` }} /><b>{d.value}</b></div></li>
+        <li key={d.label}><span title={d.label}>{d.label}</span><Bar value={d.value} max={max} /></li>
       ))}
     </ul>
   );
