@@ -4,8 +4,11 @@ import logging
 import uuid
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.api.middleware import RequestLogMiddleware
+from app.core.db import engine
 from tests.helpers import ORIGIN
 
 
@@ -70,6 +73,14 @@ async def test_a_flood_is_logged_once(api, server_log, written):
     assert [a.status_code for a in answers].count(429) >= 2
     await written("Rate limit message reached")
     assert server_log.read_text().count("Rate limit message reached") == before + 1
+
+
+async def test_a_database_error_does_not_show_the_values(api):
+    with pytest.raises(DBAPIError) as caught:
+        async with engine.connect() as db:
+            await db.execute(text("SELECT 1 / 0, CAST(:body AS text)"), {"body": "private words"})
+    await engine.dispose()
+    assert "division by zero" in str(caught.value) and "private words" not in str(caught.value)
 
 
 async def test_debug_shows_the_way_of_a_message_but_not_its_text(api, server_log, written):

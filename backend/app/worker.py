@@ -28,7 +28,7 @@ celery_app.conf.update(
 
 @lru_cache
 def _engine():
-    return create_engine(settings.database_url, pool_pre_ping=True, pool_size=2)
+    return create_engine(settings.database_url, pool_pre_ping=True, pool_size=2, hide_parameters=True)
 
 
 def build_email(transcript: Transcript, conversation: Conversation, inbox_name: str,

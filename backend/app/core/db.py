@@ -9,6 +9,7 @@ engine = create_async_engine(
     pool_size=get_settings().db_pool_size,
     max_overflow=5,
     pool_pre_ping=True,
+    hide_parameters=True,  # or a failed statement would put message texts into the log
 )
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
