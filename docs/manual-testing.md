@@ -78,6 +78,15 @@ For 30 chats over 3 agents and for simultaneous chats on both instances, use the
 | Add an internal note in a chat nobody has answered | "Answered" does not change: the visitor cannot see a note |
 | Choose **30 days** | The same numbers for a longer period |
 
+### Canned replies
+
+| Do | Expect |
+|---|---|
+| As admin, open **Canned replies → New reply** and write one with the title "Opening hours" | It is in the list |
+| Write another one with the same title | The form says that the title is taken |
+| As Asha, open a chat, type "Hello" and click the lightning button next to the reply box. Pick "Opening hours" | The text stands behind "Hello". Nothing is sent until Asha clicks **Send** |
+| Look at Asha's menu | No page for canned replies: only admins write them |
+
 ## 5. Permissions
 
 1. As admin, give Chen access to "Shop B" only. Chen's list no longer shows chats of the demo website, immediately.
@@ -86,6 +95,16 @@ For 30 chats over 3 agents and for simultaneous chats on both instances, use the
    `GET /api/agents`: the answer is 403.
 4. As admin, open **Agents**, click **⋯** next to Ben, then **Deactivate**. Ben is signed out at once.
 5. Enter a wrong password 5 times. The account is locked for 5 minutes, even with the right password.
+
+### Forgotten password
+
+| Do | Expect |
+|---|---|
+| On the sign-in page click **Forgot password?**, enter Asha's email address and open the link in Mailpit | A page to choose a new password |
+| Save a new password while Asha is signed in elsewhere | Asha is signed out there at once. Only the new password works, also if the account was locked |
+| Open the same link again and save another password | The page says that the link was already used |
+| Ask for a link for an address without an account | The same page as before, and no email in Mailpit |
+| Ask 6 times for the same address | The sixth time is refused |
 
 ## 6. Resolve, email and failures
 
@@ -106,6 +125,7 @@ docker compose run --rm tests pytest -v tests/test_transfer.py
 docker compose run --rm tests pytest -v tests/test_inbox_access.py tests/test_auth.py
 docker compose run --rm tests pytest -v tests/test_widget.py               # origins, form, visitor isolation
 docker compose run --rm tests pytest -v tests/test_messaging.py            # two instances, retries, reconnect
+docker compose run --rm tests pytest -v tests/test_canned_replies.py tests/test_password_reset.py
 docker compose run --rm loadtest python fairness.py                        # 1,000 chats over 10 agents
 ```
 

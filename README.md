@@ -22,10 +22,15 @@ signing keys and creates the admin account.
 | Demo website with the widget | http://localhost:8092 |
 | The same page on an origin that is **not** allowed | http://localhost:8093 |
 | API documentation (OpenAPI) | http://localhost:8088/api/docs |
-| Mailpit, shows transcript emails | http://localhost:8025 |
+| Mailpit, shows all emails that the app sends | http://localhost:8025 |
 
 **Seeded admin:** `admin@example.com` / `ChangeMe-Admin-1`. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before the first
-start to use something else.
+start to use something else. They only count while there is no admin yet.
+
+**Another admin:** sign in and choose **Agents → New agent** with the role **Admin**.
+
+**Forgotten password:** click **Forgot password?** on the sign-in page and open the link in the email, which arrives in
+Mailpit. An admin can also set a new password for somebody under **Agents → Edit**.
 
 ### Try it in two minutes
 
@@ -52,7 +57,7 @@ start to use something else.
 | `backend/app/services` | Business rules: access, assignment, messages, conversations, form validation, reports |
 | `backend/app/realtime` | Redis events, connected sockets, periodic tasks |
 | `backend/app/models`, `schemas`, `core` | Tables, request and response bodies, configuration and security |
-| `backend/app/worker.py` | Celery job for transcript emails |
+| `backend/app/worker.py` | Celery jobs for emails: transcripts and links for a new password |
 | `backend/migrations` | Alembic migrations |
 | `dashboard` | React app; the role decides which pages are shown. `styles.css` holds the design tokens, `components/ui.jsx` and `overlays.jsx` the shared components |
 | `widget`, `demo` | `widget.js` and the demo website |
@@ -72,19 +77,19 @@ WebSocket. It runs in four parallel workers, each with its own database. It does
 
 ```
 docker compose logs -f backend1 backend2     # requests, warnings and errors
-docker compose logs -f worker                # transcript emails
+docker compose logs -f worker                # emails
 ```
 
 | Level | What it shows |
 |---|---|
-| `INFO` | Every request with its answer and how long it took, and who signed in |
-| `WARNING` | Requests that failed or took more than a second, failed and locked sign-ins, refused websites, reached rate limits, a lost Redis connection |
+| `INFO` | Every request with its answer and how long it took, who signed in and who chose a new password |
+| `WARNING` | Requests that failed or took more than a second, failed and locked sign-ins, refused password links, refused websites, reached rate limits, a lost Redis connection |
 | `ERROR` | Unexpected errors with the full trace, and transcripts that could not be sent |
 | `DEBUG` | Off by default. The way of each message: stored, published, received by each process, sent to how many sockets |
 
 To follow one message, set `LOG_LEVEL=DEBUG` in `.env`, run `docker compose up -d` and look for the id of the
 conversation, which is also in the address of the dashboard page. Message text, passwords, tokens and query strings are
-never logged. Email addresses of staff and IP addresses appear with sign-ins.
+never logged. Email addresses of staff and IP addresses appear with sign-ins and forgotten passwords.
 
 ## Load test
 
@@ -107,7 +112,7 @@ Copy `.env.example` to `.env` to change anything. All values are optional.
 | Variable | Default | Meaning |
 |---|---|---|
 | `APP_PORT`, `DEMO_PORT`, `BLOCKED_DEMO_PORT`, `MAILPIT_PORT` | 8088, 8092, 8093, 8025 | Host ports |
-| `PUBLIC_URL` | `http://localhost:8088` | Address used in snippets. Change it together with `APP_PORT` |
+| `PUBLIC_URL` | `http://localhost:8088` | Address used in snippets and emails. Change it together with `APP_PORT` |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `livechat` | Database, reachable only inside the Docker network |
 | `JWT_SECRET`, `VISITOR_TOKEN_SECRET` | generated | Token signing keys |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | see above | First admin |
@@ -115,8 +120,9 @@ Copy `.env.example` to `.env` to change anything. All values are optional.
 | `LOG_LEVEL` | `INFO` | `DEBUG` also logs the way of each message, see [Logs](#logs) |
 | `DEFAULT_MAX_OPEN_CHATS` | 500 | Limit for new agents; editable per agent |
 | `MAX_MESSAGE_LENGTH` | 4000 | Characters per message |
-| `LOGIN_PER_MINUTE_PER_IP` | 100 | Login attempts |
+| `LOGIN_PER_MINUTE_PER_IP` | 100 | Sign-ins and requests for a new password, together |
 | `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_SECONDS` | 5, 300 | Lockout after failed logins |
+| `PASSWORD_RESET_MINUTES`, `PASSWORD_EMAILS_PER_HOUR` | 30, 5 | How long a link for a new password works, and how many one address gets |
 | `SESSIONS_PER_MINUTE_PER_IP` | 1500 | New widget sessions |
 | `MESSAGES_PER_10S_PER_VISITOR` | 20 | Visitor messages |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Mailpit | Outgoing email. With a user name, the mail server must offer STARTTLS and have a valid certificate |
@@ -134,6 +140,7 @@ For a real deployment, set your own passwords, put TLS in front of Nginx and low
 - **One transcript per resolution.** Resolving again after reopening sends a new transcript.
 - **Disabling an inbox** stops new chats; conversations already running can finish.
 - **An agent whose last connection has been gone for 60 seconds** is set to offline.
+- **Canned replies belong to the whole team.** Admins write them, all staff can use them in every inbox.
 
 ## Deviation from the suggested stack
 
@@ -143,8 +150,8 @@ presence, rate limits and the job queue.
 
 ## Known gaps
 
-- Of the optional extras only the reports page is built. AI bot, canned replies and attachments are not.
-- No password reset by email and no refresh tokens. An admin sets passwords; a login lasts 8 hours.
+- Of the optional extras, canned replies and the reports page are built. AI bot and attachments are not.
+- No refresh tokens. A login lasts 8 hours.
 - When an agent goes offline, chats already assigned to them stay with them until someone transfers them.
 - New messages in chats that are unassigned or belong to somebody else are pushed only to staff who have that chat
   open. In the lists **Unassigned** and **All** they show up within 5 seconds, like chats that were assigned

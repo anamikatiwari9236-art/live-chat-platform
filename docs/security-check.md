@@ -32,7 +32,7 @@ results after the fixes below.
 | Script from another server, without an integrity checksum | That is how the widget works. A checksum in the snippet would break the chat on every customer website with each new version of `widget.js` |
 | No Content-Security-Policy and Permissions-Policy on the demo website | It stands for the website of a customer. The dashboard sends both, with strict rules |
 | A private IP address in an answer | It is the address of the visitor, which staff may see. Behind Docker on one computer it is a private one |
-| SQL code in an answer | An earlier test had used `DROP TABLE users` as the name of an inbox. It was stored and shown as plain text |
+| SQL code in an answer | An earlier test had used `DROP TABLE users` as the name of an inbox and of a canned reply. It was stored and shown as plain text |
 | Unexpected content type | Unknown addresses outside `/api` show the dashboard page, as usual for an app with client-side routes |
 | No Cross-Origin-Embedder-Policy and -Opener-Policy | They separate a page from others that it opens or loads. The dashboard loads nothing from other servers and opens other websites with `noopener`, which has the same effect |
 
