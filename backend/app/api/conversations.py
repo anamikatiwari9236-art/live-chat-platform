@@ -3,8 +3,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, BackgroundTasks, Query
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUser, Db
@@ -17,6 +18,7 @@ from app.schemas.staff import (
 from app.services import conversations as service
 from app.services import messages
 from app.services.access import can_access, inbox_filter
+from app.services.assignment import process_queue
 from app.services.reads import with_unread
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -83,17 +85,29 @@ async def transfer_targets(conversation_id: uuid.UUID, user: CurrentUser, db: Db
     )).all()
 
 
+async def _changed(db: AsyncSession, user: User, conversation_id: uuid.UUID,
+                   after_answer: BackgroundTasks) -> Conversation:
+    """The conversation after a change. Its agent may have room again, so the queue is looked at
+    after the answer."""
+    after_answer.add_task(process_queue)
+    conversation = await messages.get_for_staff(db, user, conversation_id)
+    await db.commit()  # hands the connection back, so it is not held during that work
+    return conversation
+
+
 @router.post("/{conversation_id}/transfer", response_model=ConversationOut)
-async def transfer(conversation_id: uuid.UUID, body: TransferIn, user: CurrentUser, db: Db):
+async def transfer(conversation_id: uuid.UUID, body: TransferIn, user: CurrentUser, db: Db,
+                   after_answer: BackgroundTasks):
     """Assign or transfer to another staff member, or to yourself."""
     await service.transfer(db, user, conversation_id, body.target_id, body.note)
-    return await messages.get_for_staff(db, user, conversation_id)
+    return await _changed(db, user, conversation_id, after_answer)
 
 
 @router.put("/{conversation_id}/status", response_model=ConversationOut)
-async def set_status(conversation_id: uuid.UUID, body: StatusIn, user: CurrentUser, db: Db):
+async def set_status(conversation_id: uuid.UUID, body: StatusIn, user: CurrentUser, db: Db,
+                     after_answer: BackgroundTasks):
     await service.set_status(db, user, conversation_id, body.status)
-    return await messages.get_for_staff(db, user, conversation_id)
+    return await _changed(db, user, conversation_id, after_answer)
 
 
 @router.post("/{conversation_id}/read", status_code=204)

@@ -96,7 +96,6 @@ async def transfer(db: AsyncSession, user: User, conversation_id: uuid.UUID,
         if note:
             rows.append(add_note(db, conversation, user, note))
     await events.conversation_updated(conversation, *rows)
-    await process_queue()  # the previous owner may have room again
     return conversation
 
 
@@ -124,7 +123,7 @@ async def set_status(db: AsyncSession, user: User, conversation_id: uuid.UUID,
         conversation.status = status
     await events.conversation_updated(conversation, event)
     await events.visitor_status(conversation)
-    await process_queue()
+    await process_queue()  # already here, because on Vercel the email below is sent before the answer
     if transcript:
         await enqueue_transcript(transcript.id)
     return conversation

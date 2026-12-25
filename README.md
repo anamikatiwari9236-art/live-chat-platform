@@ -102,6 +102,9 @@ docker compose run --rm --build loadtest sh run.sh full 11m      # 1,000 visitor
 docker compose run --rm --build loadtest python fairness.py      # 1,000 chats over 10 agents
 ```
 
+It signs in as the admin with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you changed that password in the app, put the new
+one into `.env`.
+
 Results are written to `loadtest/results`. After each run `verify.py` compares every message that clients saw
 with the database, to count lost and duplicated messages. The results so far, and what they changed, are in
 [docs/load-test.md](docs/load-test.md).

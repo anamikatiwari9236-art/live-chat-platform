@@ -1,5 +1,6 @@
 """Create the inbox and agents for a load test."""
 import os
+import sys
 import uuid
 
 import requests
@@ -11,8 +12,11 @@ AGENT_PASSWORD = "loadtest-password-1"
 
 def admin_session() -> requests.Session:
     session = requests.Session()
-    login = session.post(f"{HOST}/api/auth/login", json={
-        "email": os.environ["ADMIN_EMAIL"], "password": os.environ["ADMIN_PASSWORD"]})
+    email = os.environ["ADMIN_EMAIL"]
+    login = session.post(f"{HOST}/api/auth/login", json={"email": email, "password": os.environ["ADMIN_PASSWORD"]})
+    if login.status_code == 401:
+        sys.exit(f"Cannot sign in as {email}. If this password was changed in the app, "
+                 "put the new one into .env as ADMIN_PASSWORD.")
     login.raise_for_status()
     session.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
     return session

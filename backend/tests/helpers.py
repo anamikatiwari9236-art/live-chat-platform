@@ -97,6 +97,7 @@ class Api:
 
     async def availability(self, staff: Staff, value: str) -> None:
         await self.call("PUT", "/me/availability", staff.token, json={"availability": value}, expect=200)
+        await self.queue_processed()
 
     async def visitor(self, inbox: dict, on: int = 0) -> str:
         response = await self.call("POST", "/widget/sessions", origin=ORIGIN, on=on, expect=201,
@@ -110,9 +111,9 @@ class Api:
         return chat
 
     async def queue_processed(self) -> None:
-        """The server looks for an agent after it has answered the visitor. Going online looks at
-        the queue too and answers only when that is done."""
-        await self.availability(self.admin, "online")
+        """The server answers first and gives out the waiting chats after that. Saving an agent does
+        this too, and answers only when it is done."""
+        await self.call("PATCH", f"/agents/{self.admin.id}", self.admin.token, json={}, expect=200)
 
     async def chat(self, inbox: dict, answers: dict | None = None, on: int = 0) -> Chat:
         token = await self.visitor(inbox, on)
@@ -135,12 +136,16 @@ class Api:
         return await self.call("POST", f"/conversations/{chat_id}/messages", staff.token, json=payload, **kwargs)
 
     async def set_status(self, staff: Staff, chat_id: str, status: str, **kwargs) -> httpx.Response:
-        return await self.call("PUT", f"/conversations/{chat_id}/status", staff.token,
-                               json={"status": status}, **kwargs)
+        response = await self.call("PUT", f"/conversations/{chat_id}/status", staff.token,
+                                   json={"status": status}, **kwargs)
+        await self.queue_processed()
+        return response
 
     async def transfer(self, staff: Staff, chat_id: str, target: Staff, note: str = "", **kwargs) -> httpx.Response:
-        return await self.call("POST", f"/conversations/{chat_id}/transfer", staff.token,
-                               json={"target_id": target.id, "note": note}, **kwargs)
+        response = await self.call("POST", f"/conversations/{chat_id}/transfer", staff.token,
+                                   json={"target_id": target.id, "note": note}, **kwargs)
+        await self.queue_processed()
+        return response
 
     # --- sockets ---
 
