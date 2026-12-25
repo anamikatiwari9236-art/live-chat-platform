@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     event_channel: str = "livechat:events"
     celery_broker_url: str = "redis://redis:6379/1"
+    celery_task_always_eager: bool = False  # True: no Celery worker, the backend sends transcripts itself
     # Per process. PostgreSQL allows 200: 2 instances x 2 processes x 15 = 60.
     db_pool_size: int = 15
     db_pool_recycle: int = 1800  # seconds; a hosted database may close idle connections earlier

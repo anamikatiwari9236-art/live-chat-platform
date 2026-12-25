@@ -1,5 +1,6 @@
 import os
 import ssl
+import uuid
 from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
 from unittest import mock
@@ -8,6 +9,7 @@ import pytest
 import redis
 
 from app import worker
+from app.services.transcripts import enqueue_transcript
 
 
 @pytest.fixture
@@ -75,6 +77,17 @@ async def test_transcript_gives_up_eventually(api, sql, outbox, caplog):
     assert outbox == []
     assert sql("SELECT status, attempts FROM transcripts") == [("failed", 6)]
     assert f"Transcript {transcript_id} given up after 6 attempts" in caplog.text
+
+
+async def test_the_backend_can_send_without_a_worker(api, sql, outbox, monkeypatch):
+    """On Vercel there is no Celery worker. A failed email waits for the sweep instead of being tried again at once."""
+    monkeypatch.setattr(worker.celery_app.conf, "task_always_eager", True)
+    transcript_id = uuid.UUID(await resolved_chat(api, sql))
+    outbox.failures = 1
+    await enqueue_transcript(transcript_id)
+    assert sql("SELECT status, attempts FROM transcripts") == [("pending", 1)]
+    await enqueue_transcript(transcript_id)
+    assert sql("SELECT status, attempts FROM transcripts") == [("sent", 2)] and len(outbox) == 1
 
 
 async def test_no_transcript_without_an_email(api, sql):

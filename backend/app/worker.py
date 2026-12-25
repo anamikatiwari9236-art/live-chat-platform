@@ -19,6 +19,7 @@ settings = get_settings()
 celery_app = Celery("livechat", broker=settings.celery_broker_url)
 celery_app.conf.update(
     task_ignore_result=True,
+    task_always_eager=settings.celery_task_always_eager,
     task_acks_late=True,  # a job is redelivered if the worker dies while running it
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
@@ -92,6 +93,9 @@ def send_transcript(self, transcript_id: str) -> str:
                 log.error("Transcript %s given up after %d attempts: %s", transcript_id, attempts, error)
                 return "failed"
             db.commit()
+            if celery_app.conf.task_always_eager:  # nobody can wait here; the sweep tries again
+                log.warning("Transcript %s not sent, attempt %d: %s", transcript_id, attempts, error)
+                return "pending"
             raise self.retry(exc=error, countdown=min(5 * 2 ** (attempts - 1), 300))
         transcript.status = "sent"
         transcript.sent_at = datetime.now(timezone.utc)

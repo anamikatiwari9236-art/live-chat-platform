@@ -124,9 +124,9 @@ async def set_status(db: AsyncSession, user: User, conversation_id: uuid.UUID,
         conversation.status = status
     await events.conversation_updated(conversation, event)
     await events.visitor_status(conversation)
+    await process_queue()
     if transcript:
         await enqueue_transcript(transcript.id)
-    await process_queue()
     return conversation
 
 
