@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, newId } from '../api.js';
 import { useSocket } from '../socket.jsx';
+import ReplyPicker from './ReplyPicker.jsx';
 import { Icon, Tabs } from './ui.jsx';
 
 const drafts = new Map(); // conversation id -> { text, kind }, so switching chats does not lose it
@@ -16,6 +17,7 @@ export default function Composer({ id, limit, resolved, onSent }) {
   const { text, kind } = draft;
   const isNote = kind === 'note';
   const blocked = resolved && !isNote;
+  const left = limit - text.length;
 
   useEffect(() => { drafts.set(id, draft); }, [draft]);
   // Ready to write at once. Not on a phone, where the keyboard would cover the messages.
@@ -27,6 +29,12 @@ export default function Composer({ id, limit, resolved, onSent }) {
       typingAt.current = Date.now();
       send('typing', { conversation_id: id, is_typing: true });
     }
+  }
+
+  /* A canned reply goes behind what is already in the box. It is not sent yet, so it can be changed. */
+  function insert(reply) {
+    setDraft({ kind, text: text.trim() ? `${text.trimEnd()} ${reply}` : reply });
+    box.current.focus();
   }
 
   async function submit(event) {
@@ -61,7 +69,8 @@ export default function Composer({ id, limit, resolved, onSent }) {
       />
       <div className="composer-row">
         <Tabs items={{ message: 'Reply', note: 'Internal note' }} value={kind} onChange={(value) => setDraft({ text, kind: value })} />
-        <small className="only-wide">{limit - text.length < 300 ? `${limit - text.length} characters left` : 'Shift + Enter for a new line'}</small>
+        <ReplyPicker disabled={blocked} onPick={insert} />
+        <small className={left < 300 ? 'only-wide' : 'only-wide keys'}>{left < 300 ? `${left} characters left` : 'Shift + Enter for a new line'}</small>
         <button className="primary" disabled={blocked || busy || !text.trim()}>
           <Icon name={isNote ? 'lock' : 'send'} />{isNote ? 'Add note' : 'Send'}
         </button>

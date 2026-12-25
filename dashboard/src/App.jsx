@@ -4,6 +4,7 @@ import { api, getToken, setToken, signedOut } from './api.js';
 import { Menu, ToastProvider, useToast } from './components/overlays.jsx';
 import { Avatar, Brand, Icon, Loading, Unread } from './components/ui.jsx';
 import Agents from './pages/Agents.jsx';
+import CannedReplies from './pages/CannedReplies.jsx';
 import Conversations from './pages/Conversations.jsx';
 import Inboxes from './pages/Inboxes.jsx';
 import Login from './pages/Login.jsx';
@@ -17,6 +18,7 @@ const PAGES = [
   { path: '/conversations', label: 'Conversations', short: 'Chats', icon: 'chat' },
   { path: '/inboxes', label: 'Inboxes', icon: 'inbox', admin: true },
   { path: '/agents', label: 'Agents', icon: 'people', admin: true },
+  { path: '/canned-replies', label: 'Canned replies', short: 'Replies', icon: 'bolt', admin: true },
   { path: '/reports', label: 'Reports', icon: 'chart', admin: true },
 ];
 const STATUSES = { online: 'Online', busy: 'Busy', offline: 'Offline' };
@@ -124,6 +126,7 @@ function Layout({ user, setUser }) {
           {isAdmin && <Route path="/overview" element={<Overview user={user} />} />}
           {isAdmin && <Route path="/inboxes/:id?" element={<Inboxes />} />}
           {isAdmin && <Route path="/agents" element={<Agents me={user} />} />}
+          {isAdmin && <Route path="/canned-replies" element={<CannedReplies limit={user.max_message_length} />} />}
           {isAdmin && <Route path="/reports" element={<Reports />} />}
           <Route path="*" element={<Navigate to={isAdmin ? '/overview' : '/conversations'} replace />} />
         </Routes>
