@@ -17,7 +17,7 @@ export default function Composer({ id, limit, resolved, onSent }) {
   const { text, kind } = draft;
   const isNote = kind === 'note';
   const blocked = resolved && !isNote;
-  const left = limit - text.length;
+  const left = limit - text.length; // below 0 only after a canned reply, typing stops at the limit
 
   useEffect(() => { drafts.set(id, draft); }, [draft]);
   // Ready to write at once. Not on a phone, where the keyboard would cover the messages.
@@ -40,7 +40,7 @@ export default function Composer({ id, limit, resolved, onSent }) {
   async function submit(event) {
     event?.preventDefault();
     const body = text.trim();
-    if (!body || busy || blocked) return;
+    if (!body || busy || blocked || left < 0) return;
     if (attempt.current?.body !== body || attempt.current?.kind !== kind) {
       attempt.current = { client_id: newId(), body, kind };
     }
@@ -67,11 +67,13 @@ export default function Composer({ id, limit, resolved, onSent }) {
         placeholder={blocked ? 'This chat is resolved. Reopen it to reply.' : isNote ? 'Write a note. Only your team can see it.' : 'Write a reply'}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
       />
+      {left < 0 && <small className="left error" role="alert">{-left} characters too long</small>}
+      {left >= 0 && left < 300 && <small className="left">{left} characters left</small>}
       <div className="composer-row">
         <Tabs items={{ message: 'Reply', note: 'Internal note' }} value={kind} onChange={(value) => setDraft({ text, kind: value })} />
         <ReplyPicker disabled={blocked} onPick={insert} />
-        <small className={left < 300 ? 'only-wide' : 'only-wide keys'}>{left < 300 ? `${left} characters left` : 'Shift + Enter for a new line'}</small>
-        <button className="primary" disabled={blocked || busy || !text.trim()}>
+        <small className="keys">Shift + Enter for a new line</small>
+        <button className="primary" disabled={blocked || busy || left < 0 || !text.trim()}>
           <Icon name={isNote ? 'lock' : 'send'} />{isNote ? 'Add note' : 'Send'}
         </button>
       </div>
