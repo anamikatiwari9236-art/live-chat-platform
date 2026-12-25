@@ -1,0 +1,22 @@
+# Vercel's network takes the place of Nginx and of the three containers that only serve files.
+# With their Dockerfiles, Vercel would treat these folders as containers.
+infra
+widget/Dockerfile
+widget/nginx.conf
+demo/Dockerfile
+demo/default.conf.template
+dashboard/Dockerfile
+dashboard/nginx.conf
+docker-compose.yml
+
+# Not needed to run the app
+backend/tests
+docs
+loadtest
+README.md
+
+**/node_modules
+**/__pycache__
+**/dist
+.env
+.env.*

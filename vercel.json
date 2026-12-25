@@ -1,0 +1,54 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "services": {
+    "backend": { "root": "backend/", "runtime": "container", "entrypoint": "Dockerfile#runtime" },
+    "widget": { "root": "widget/", "buildCommand": "mkdir -p dist && cp widget.js dist/", "outputDirectory": "dist" },
+    "demo": {
+      "root": "demo/",
+      "buildCommand": "mkdir -p dist && sed \"s#http://localhost:8088#$PUBLIC_WIDGET_URL#g\" index.html > dist/index.html",
+      "outputDirectory": "dist"
+    },
+    "dashboard": {
+      "root": "dashboard/",
+      "framework": "vite",
+      "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }]
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "has": [{ "type": "host", "value": "acme-plants-.*" }], "destination": { "service": "demo" } },
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/ws/(.*)", "destination": { "service": "backend" } },
+    { "source": "/widget.js", "destination": { "service": "widget" } },
+    { "source": "/(.*)", "destination": { "service": "dashboard" } }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "missing": [{ "type": "host", "value": "acme-plants-.*" }],
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" },
+        { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    },
+    {
+      "source": "/api/docs",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; object-src 'none'; frame-ancestors 'none'" }
+      ]
+    },
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/api/widget/(.*)", "headers": [{ "key": "Cross-Origin-Resource-Policy", "value": "cross-origin" }] },
+    {
+      "source": "/widget.js",
+      "headers": [
+        { "key": "Cross-Origin-Resource-Policy", "value": "cross-origin" },
+        { "key": "Cache-Control", "value": "public, max-age=300" }
+      ]
+    }
+  ]
+}
