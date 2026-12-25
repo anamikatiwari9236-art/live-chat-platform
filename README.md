@@ -42,6 +42,7 @@ start to use something else.
 - [Technical decisions](docs/decisions.md): what was chosen, why, and the cost
 - [Load test](docs/load-test.md): results, what broke first and what changed
 - [Requirement checklist](docs/requirements.md)
+- [Hosting on Vercel](docs/hosting-on-vercel.md): the public copy and what is different there
 
 ## Folders
 
