@@ -18,12 +18,15 @@ that people can look at the project without installing anything.
 | Containers for the dashboard, the widget and the demo website | Static files, built with each deployment |
 | PostgreSQL | Neon, free plan, Singapore |
 | Redis | Upstash, free plan, Singapore, always encrypted |
-| Celery worker and Mailpit | Left out |
+| Celery worker | Left out: the backend runs the same Celery job itself |
+| Mailpit | A real mail server, here Gmail |
 
 ## What is different
 
-- **No transcript emails.** There is no mail server, so `SMTP_HOST` is empty. The app then creates no transcripts, and
-  the dashboard does not announce any.
+- **Transcript emails are real.** They go to the address that the visitor typed in. The backend sends the email before it
+  answers the click on **Resolve**, because Vercel may stop a server that has nothing left to answer. This takes about as
+  long as the mail server needs, up to 4 seconds in the tests. The visitor and the other agents see "resolved" at once. If
+  the mail server refuses the email, the regular sweep tries again every 3 minutes, six times in total.
 - **A WebSocket lives for at most 5 minutes**, then Vercel closes it. The widget and the dashboard connect again by
   themselves and fetch what they missed, as they do after any lost connection. In a test of 6.5 minutes with 74 messages
   this took 0.4 seconds, and every message arrived once and in order.
@@ -69,7 +72,10 @@ vercel deploy --prod
    | `JWT_SECRET`, `VISITOR_TOKEN_SECRET` | Two different long random values |
    | `PUBLIC_API_URL`, `PUBLIC_WIDGET_URL` | The address of the dashboard |
    | `PORT` | `8000`, the port of the container |
-   | `SMTP_HOST` | Empty |
+   | `CELERY_TASK_ALWAYS_EAGER` | `true`: Celery runs the email job inside the backend |
+   | `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com` and `587`. Vercel blocks port 25. With an empty `SMTP_HOST` the app creates no transcripts |
+   | `SMTP_USER`, `SMTP_PASSWORD` | A Gmail address and an [app password](https://support.google.com/accounts/answer/185833) for it. Gmail allows about 500 emails a day |
+   | `SMTP_FROM` | `Live Chat Support <the same Gmail address>` |
    | `DB_POOL_SIZE`, `DB_POOL_RECYCLE` | `5` and `240`. Neon goes to sleep after 300 seconds without a query, so no connection gets that old |
    | `SESSIONS_PER_MINUTE_PER_IP`, `LOGIN_PER_MINUTE_PER_IP` | `30` and `20` |
 
