@@ -80,7 +80,7 @@ async def test_widget_key_and_visitor_token_open_no_staff_api(api):
     inbox = await api.inbox()
     chat = await api.chat(inbox)
     for token in (inbox["widget_key"], chat.token):
-        for path in ("/me", "/conversations", "/agents", f"/conversations/{chat.id}"):
+        for path in ("/me", "/conversations", "/agents", "/canned-replies", f"/conversations/{chat.id}"):
             await api.call("GET", path, token, expect=401)
         async with api.raw_socket("/ws/staff", {"token": token}) as socket:
             assert await close_code(socket) == 4401

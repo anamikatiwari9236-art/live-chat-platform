@@ -269,6 +269,19 @@ class StatusIn(Body):
     status: Status
 
 
+# --- canned replies ---
+
+class CannedReplyIn(Body):
+    title: Name
+    body: MessageBody  # the same limits as a message, so it can always be sent
+
+
+class CannedReplyOut(Out):
+    id: uuid.UUID
+    title: str
+    body: str
+
+
 # --- reports ---
 
 class AgentReport(Out):
