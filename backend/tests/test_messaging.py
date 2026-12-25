@@ -2,9 +2,11 @@ import asyncio
 import json
 import os
 import uuid
+from unittest.mock import Mock
 
 import redis
 
+from app.realtime.hub import Hub
 from tests.helpers import ORIGIN
 
 
@@ -69,6 +71,18 @@ async def test_everyone_is_asked_to_resync_when_events_were_missed(api):
             client.publish(os.environ["EVENT_CHANNEL"], json.dumps([{"type": "resync"}]))
         await visitor.wait_for("resync")
         await staff.wait_for("resync")
+
+
+async def test_clients_connected_before_the_first_subscription_are_asked_to_resync():
+    """A server accepts clients before Redis has confirmed its subscription, even while Redis is down."""
+    hub, sent = Hub(), asyncio.Queue()
+    hub.visitors["chat"].add(Mock(send=sent.put_nowait))
+    listener = asyncio.create_task(hub.listen())
+    try:
+        assert await asyncio.wait_for(sent.get(), 5) == "resync"
+    finally:
+        listener.cancel()
+        await asyncio.gather(listener, return_exceptions=True)
 
 
 async def test_long_history_is_sent_in_ordered_pages(api, sql):

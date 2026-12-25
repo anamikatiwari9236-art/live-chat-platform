@@ -153,10 +153,9 @@ class Hub:
     async def listen(self) -> None:
         """Read the Redis channel forever.
 
-        Redis confirms every subscription. Any confirmation after the first means the link was
-        lost for a while, so clients are told to fetch what they may have missed.
+        Redis confirms every subscription. Clients who are connected by then may have missed events,
+        while the link was lost or while this process was starting. They are told to fetch them.
         """
-        subscribed_before = False
         while True:
             client = Redis.from_url(get_settings().redis_url, decode_responses=True,
                                     socket_connect_timeout=2, health_check_interval=10)
@@ -168,9 +167,8 @@ class Hub:
                         if message is None:
                             continue
                         if message["type"] == "subscribe":
-                            if subscribed_before:
+                            if self.all_connections():
                                 await self.resync()
-                            subscribed_before = True
                         elif message["type"] == "message":
                             for event in json.loads(message["data"]):
                                 await self._handle(event)
