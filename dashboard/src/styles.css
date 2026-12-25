@@ -261,7 +261,7 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 
 .composer textarea, .composer textarea:focus { min-height: 44px; max-height: 168px; padding: 10px var(--space-2); field-sizing: content; background: none; border: 0; box-shadow: none; resize: none; }
 .composer-row { display: flex; align-items: center; gap: var(--space-3); } .composer .tabs button { height: 30px; padding: 0 var(--space-3); font-size: 13px; } .composer-row small { flex: 1; font: var(--text-small); text-align: right; } .composer-row .primary { height: 38px; margin-left: auto; }
 /* The reply box is also narrow on a tablet, next to the list, so it looks at its own width. */
-.composer { container-type: inline-size; } @container (max-width: 335px) { .composer-row { gap: 6px; } .composer .tabs button { padding: 0 7px; } .composer-row .primary { padding: 0 10px; } .composer-row .primary .icon { display: none; } }
+.composer { container-type: inline-size; } @container (max-width: 540px) { .composer-row .keys { display: none; } } @container (max-width: 360px) { .composer-row { gap: 6px; } .composer .tabs button { padding: 0 7px; } .composer-row .primary { padding: 0 10px; } .composer-row .primary .icon { display: none; } }
 .details { position: relative; width: clamp(296px, 19.5vw, 356px); overflow-y: auto; overflow-wrap: anywhere; border-left: 1px solid var(--divider); background: var(--canvas); }
 .details-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; height: 65px; padding: 0 var(--space-3) 0 var(--space-5); background: var(--surface); border-bottom: 1px solid var(--divider); } .details-head h2 { font: 700 16px/22px var(--font); }
 .details section { display: grid; gap: var(--space-3); margin: var(--space-3); padding: 14px var(--space-4) var(--space-4); background: var(--surface); border: 1px solid var(--divider); border-radius: 16px; }
@@ -272,7 +272,6 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 
 
 /* ---------- smaller screens ---------- */
 @media (min-width: 1200px) { .only-narrow { display: none !important; } }
-@media (max-width: 1365px) { .composer-row .keys { display: none; } }
 @media (max-width: 1199px) { .only-wide { display: none !important; } }
 @media (min-width: 721px) { .only-phone { display: none !important; } }
 @media (max-width: 1199px) {
