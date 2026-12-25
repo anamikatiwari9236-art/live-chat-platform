@@ -2,6 +2,7 @@
 import asyncio
 import os
 import re
+from unittest.mock import AsyncMock
 
 import pytest
 import redis
@@ -9,6 +10,7 @@ from fastapi import HTTPException
 
 from app import worker
 from app.api.auth import forgot_password
+from app.core import ratelimit
 from app.core.config import get_settings
 from app.schemas.staff import ForgotPasswordIn
 from tests.helpers import AGENT_PASSWORD, close_code
@@ -134,6 +136,7 @@ async def test_a_broken_queue_is_said_openly(monkeypatch):
     def broken(email):
         raise ConnectionError("no broker")
 
+    monkeypatch.setattr(ratelimit, "enforce", AsyncMock())
     monkeypatch.setattr(worker.send_password_reset, "delay", broken)
     with pytest.raises(HTTPException) as refused:
         await forgot_password(ForgotPasswordIn(email="ghost@test.dev"), "192.0.2.1")
