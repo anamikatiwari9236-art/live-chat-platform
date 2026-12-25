@@ -172,7 +172,7 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 
 .login { display: grid; grid-template-columns: 1.15fr 1fr; gap: var(--space-3); min-height: 100%; padding: var(--space-3); background: var(--surface); }
 .login section { display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-6); padding: 36px 44px; color: #fff; background: radial-gradient(circle at 85% 10%, #14696a, transparent 55%), var(--brand); border-radius: 28px; overflow: hidden; }
 .login section p { max-width: 15em; font: 700 clamp(26px, 2.7vw, 42px)/1.16 var(--font); letter-spacing: -.02em; } .login-picture { flex: 1; min-height: 0; max-height: 440px; }
-.login form { align-self: center; justify-self: center; width: min(380px, calc(100vw - 56px)); gap: var(--space-5); padding: var(--space-8) 0; } .login h1 { font: 700 34px/40px var(--font); } .login :is(input, .with-button .icon-button) { height: 46px; }
+.login form { align-self: center; justify-self: center; width: min(380px, calc(100vw - 56px)); gap: var(--space-5); padding: var(--space-8) 0; } .login h1 { font: 700 34px/40px var(--font); } .login :is(input, .with-button .icon-button) { height: 46px; } .login form > a { align-self: center; font: var(--text-action); } .login .hint { color: var(--on-primary-soft); background: var(--primary-soft); }
 
 /* ---------- frame: the content is a sheet on the dark brand colour ---------- */
 .app { display: flex; height: 100vh; height: 100dvh; background: linear-gradient(165deg, #0c5355, var(--brand) 45%, #052c2e); }
@@ -299,7 +299,7 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 
   table, tbody { display: block; } thead { display: none; } tr { position: relative; display: block; padding: var(--space-3) 0; border-bottom: 1px solid var(--divider); } td { display: flex; align-items: center; gap: var(--space-2); height: auto; padding: 4px 0; border: 0; } td[data-label]::before { content: attr(data-label); flex: 0 0 104px; font: var(--text-helper); color: var(--ink-soft); } td.end { position: absolute; top: 10px; right: 0; } td.end > :is(button, .button):not(.icon-button) { width: 40px; padding: 0; font-size: 0; gap: 0; } td:first-child { padding-right: 96px; } .reply-table td:first-child { min-height: 42px; }
   .form-grid, .choices, .guide { grid-template-columns: 1fr; } input:not([type=checkbox], [type=radio]), textarea, .field .select { font-size: 16px; } .search { max-width: none; } .plot, .ticks { margin-left: 26px; }
   .form-field-row .select { flex-basis: 116px; } dialog { padding: var(--space-4); }
-  .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .login section { gap: var(--space-3); padding: var(--space-5); border-radius: 22px; } .login-picture { max-height: 170px; } .login section p { font-size: 22px; } .login form { align-self: start; padding: var(--space-4) 0; }
+  .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .login section { flex-direction: row; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-radius: 22px; } .login .brand { flex: none; } .login-picture { height: 104px; } .login section p { display: none; } .login form { align-self: start; padding: var(--space-4) 0; } .login h1 { font-size: 28px; line-height: 36px; }
 }
 @media (max-width: 350px) { .sidebar nav a { font-size: 10px; } .account { width: 44px; } }
 @media (min-width: 721px) and (max-height: 500px) { .sidebar nav { min-height: 0; overflow-y: auto; scrollbar-width: none; } } /* a phone held sideways */

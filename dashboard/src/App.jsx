@@ -7,7 +7,7 @@ import Agents from './pages/Agents.jsx';
 import CannedReplies from './pages/CannedReplies.jsx';
 import Conversations from './pages/Conversations.jsx';
 import Inboxes from './pages/Inboxes.jsx';
-import Login from './pages/Login.jsx';
+import { ForgotPassword, Login, ResetPassword } from './pages/Login.jsx';
 import Overview from './pages/Overview.jsx';
 import Reports from './pages/Reports.jsx';
 import { SocketProvider, useSocket } from './socket.jsx';
@@ -27,6 +27,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(getToken()));
   const [notice, setNotice] = useState(''); // why the person is back at the sign-in page
+  const { pathname } = useLocation();
 
   useEffect(() => {
     const signOut = (event) => { setToken(null); setUser(null); setNotice(event.detail); };
@@ -35,6 +36,9 @@ export default function App() {
     return () => window.removeEventListener('signed-out', signOut);
   }, []);
 
+  // Also for someone who is signed in: the link in the email may open in any browser.
+  if (pathname === '/forgot-password') return <ForgotPassword />;
+  if (pathname === '/reset-password') return <ResetPassword />;
   if (loading) return <div className="app"><header className="sidebar"><Brand /></header><div className="content"><Loading /></div></div>;
   if (!user) return <Login notice={notice} onLogin={(result) => { setToken(result.access_token); setUser(result.user); }} />;
   return (
