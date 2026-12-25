@@ -136,14 +136,14 @@ async def test_bad_frames_are_refused_without_dropping_the_socket(api):
     async with api.visitor_socket(chat) as visitor:
         await visitor.ws.send("not json")
         await visitor.wait_for("error")
-        for body in ("", "   ", "x" * 4001, "nul\x00"):
+        for body in ("", "   ", "x" * 4001, "nul\x00", "half an emoji \ud83d"):
             client_id = str(uuid.uuid4())
             await visitor.send("message.send", client_id=client_id, body=body)
             refusal = await visitor.wait_for("message.error", client_id=client_id)
             assert refusal["retry"] is False  # otherwise the widget would send it for ever
         await visitor.send("subscribe", conversation_id=str(uuid.uuid4()))
         await visitor.wait_for("error")
-        await visitor.say("still works")
+        await visitor.say("still works 👍")
 
 
 async def test_typing(api):

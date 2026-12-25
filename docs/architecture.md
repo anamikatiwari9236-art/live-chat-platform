@@ -92,5 +92,6 @@ and do wait for it, so a chat cannot be handed to an agent who is being removed.
 | Password guessing | Argon2, lockout after 5 failures, limits per IP, same answer for unknown emails |
 | Script injection | React escaping, `textContent` in the widget, Content-Security-Policy |
 | SQL injection | Queries are built with SQLAlchemy parameters only |
+| Broken input | Every field has a type and a maximum length, unknown fields are refused. Text that PostgreSQL cannot store (NUL, half an emoji) gets a 422 instead of an error 500. A refusal never repeats the value that was sent, which may be a password |
 | Stolen session | Tokens expire; changing a password or deactivating an agent ends their sessions and sockets |
 | Flooding | Redis limits per visitor and IP, frame limit per socket, bounded send queues |
