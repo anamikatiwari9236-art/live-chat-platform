@@ -220,13 +220,15 @@ class Agent(SocketUser):
         self.token, self.user_id = login["access_token"], login["user"]["id"]
         self.client.headers["Authorization"] = f"Bearer {self.token}"
         self.chats: dict[str, int] = {}  # conversation id -> last seq seen
+        self.assigned: set[str] = set()  # not the same: a message can arrive before the news of the new chat
         self.seen: set[str] = set()
         self.start_socket()
         self.client.put("/api/me/availability", json={"availability": "online"})
 
     def on_frame(self, type_: str, frame: dict) -> None:
         if type_ == "conversation.updated" and frame["assignee"] and frame["assignee"]["id"] == self.user_id:
-            is_new = frame["id"] not in self.chats
+            is_new = frame["id"] not in self.assigned
+            self.assigned.add(frame["id"])
             self.chats.setdefault(frame["id"], 0)
             if is_new and frame["last_message_preview"]:  # written before an agent was found
                 gevent.spawn(self.fetch, frame["id"], 0, True)
