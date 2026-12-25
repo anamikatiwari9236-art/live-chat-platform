@@ -101,7 +101,7 @@ async def api(servers, admin_hash, sql):
     """An empty system with one admin, and a client for both instances."""
     # Under the assignment lock, so it cannot deadlock with the queue sweep of a running server.
     sql(f"DO $$ BEGIN PERFORM pg_advisory_xact_lock({ASSIGNMENT_LOCK});"
-        " TRUNCATE users, inboxes CASCADE; END $$")
+        " TRUNCATE users, inboxes, canned_replies CASCADE; END $$")
     for url in ("REDIS_URL", "CELERY_BROKER_URL"):
         redis_sync.Redis.from_url(os.environ[url]).flushdb()
     sql(
