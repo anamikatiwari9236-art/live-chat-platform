@@ -67,6 +67,8 @@ async def _frames(connection: Connection, adapter):
                 reason = problem["msg"]
                 if problem["type"] == "string_too_long":
                     reason = f"Your message is too long. The limit is {get_settings().max_message_length} characters."
+                elif problem["type"] in ("not_storable", "json_invalid"):  # NUL, or half an emoji
+                    reason = "Your message contains a character that cannot be sent."
                 connection.send("message.error", {
                     "client_id": client_id, "code": "rejected", "message": reason, "retry": False,
                 })

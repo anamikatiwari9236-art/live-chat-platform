@@ -1,8 +1,9 @@
 """Frames a client may send over a WebSocket."""
+import json
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter
 
 from app.schemas.staff import Body, MessageBody
 
@@ -37,8 +38,9 @@ class _MessageId(BaseModel):
 def message_id(text: str) -> str | None:
     """The client_id of a message that is not valid, so that its sender can stop repeating it."""
     try:
-        return str(_MessageId.model_validate_json(text).client_id)
-    except ValidationError:
+        # Not model_validate_json: that cannot read a message with half an emoji in it.
+        return str(_MessageId.model_validate(json.loads(text)).client_id)
+    except (ValueError, RecursionError):  # not a message, or not even JSON
         return None
 
 

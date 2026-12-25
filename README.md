@@ -41,6 +41,7 @@ start to use something else.
 - [WebSocket events](docs/websocket-events.md): every event and payload
 - [Technical decisions](docs/decisions.md): what was chosen, why, and the cost
 - [Load test](docs/load-test.md): results, what broke first and what changed
+- [Security check](docs/security-check.md): results of an OWASP ZAP scan, what was fixed and which warnings stay
 - [Requirement checklist](docs/requirements.md)
 - [Hosting on Vercel](docs/hosting-on-vercel.md): the public copy and what is different there
 

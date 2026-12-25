@@ -3,6 +3,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from pydantic import AfterValidator
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -12,7 +13,7 @@ from app.core.config import get_settings
 from app.core.errors import forbidden, not_found
 from app.core.security import create_visitor_token
 from app.models import Conversation, Inbox, PrechatField, Visitor
-from app.schemas.staff import MessageIn, PrechatFieldOut
+from app.schemas.staff import MessageIn, PrechatFieldOut, storable
 from app.schemas.widget import (
     SessionIn, SessionOut, StartConversationIn, VisitorConversationOut, VisitorMessageOut, WidgetConfigOut,
 )
@@ -37,7 +38,8 @@ def _check_enabled(inbox: Inbox) -> None:
 
 
 @router.get("/config", response_model=WidgetConfigOut)
-async def get_config(request: Request, db: AutocommitDb, key: Annotated[str, Query(max_length=64)]):
+async def get_config(request: Request, db: AutocommitDb,
+                     key: Annotated[str, Query(max_length=64), AfterValidator(storable)]):
     inbox = await _inbox_by_key(db, request, key, selectinload(Inbox.fields))
     fields = inbox.fields if inbox.prechat_enabled else []
     return WidgetConfigOut(
@@ -56,7 +58,7 @@ async def create_session(body: SessionIn, request: Request, db: AutocommitDb):
     inbox = await _inbox_by_key(db, request, body.widget_key)
     _check_enabled(inbox)
     visitor = Visitor(
-        id=uuid.uuid4(), inbox_id=inbox.id, ip=ip, page_url=body.page_url.replace("\x00", ""),
+        id=uuid.uuid4(), inbox_id=inbox.id, ip=ip, page_url=body.page_url,
         user_agent=request.headers.get("user-agent", "")[:300],
     )
     db.add(visitor)

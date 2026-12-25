@@ -6,8 +6,9 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import (
-    AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator,
+    AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from app.core.config import get_settings
 
@@ -19,18 +20,8 @@ FieldType = Literal["text", "email", "phone", "dropdown", "textarea"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Password = Annotated[str, StringConstraints(min_length=10, max_length=128)]
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
-
-
-def _no_nul(value: str) -> str:
-    if "\x00" in value:
-        raise ValueError("must not contain NUL characters")
-    return value
-
-
 MessageBody = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=get_settings().max_message_length),
-    AfterValidator(_no_nul),
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=get_settings().max_message_length)
 ]
 
 
@@ -53,9 +44,26 @@ def _http_url(value: str) -> str:
     return value
 
 
+def storable(value):
+    """Refuse text that PostgreSQL cannot store: the NUL character and half an emoji."""
+    if isinstance(value, dict):
+        storable(list(value.values()))
+    elif isinstance(value, list):
+        for item in value:
+            storable(item)
+    elif isinstance(value, str) and re.search("[\x00\ud800-\udfff]", value):
+        raise PydanticCustomError("not_storable", "contains a character that cannot be saved")
+    return value
+
+
 class Body(BaseModel):
     """Unknown fields are rejected, so extra keys such as "role" cannot slip through."""
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*")
+    @classmethod
+    def check_text(cls, value):
+        return storable(value)
 
 
 class Out(BaseModel):
@@ -255,7 +263,7 @@ class StaffMessageIn(MessageIn):
 
 class TransferIn(Body):
     target_id: uuid.UUID
-    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_no_nul)] = ""
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
 
 
 class StatusIn(Body):

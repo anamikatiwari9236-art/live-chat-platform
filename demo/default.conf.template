@@ -6,4 +6,6 @@ server {
     sub_filter 'http://localhost:8088' '${PUBLIC_URL}';
     sub_filter_once off;
     add_header Cache-Control no-store;
+    add_header X-Content-Type-Options nosniff;
+    add_header X-Frame-Options SAMEORIGIN;
 }

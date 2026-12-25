@@ -21,7 +21,7 @@ class PrechatError(ValueError):
 def _problem(field: PrechatField, value: str) -> str | None:
     if not value:
         return f"{field.label} is required" if field.required else None
-    if len(value) > MAX_LENGTH[field.type] or "\x00" in value:
+    if len(value) > MAX_LENGTH[field.type]:
         return f"{field.label} is not valid"
     if field.type == "email":
         try:
