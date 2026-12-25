@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, newId } from '../api.js';
 import { useSocket } from '../socket.jsx';
+import ReplyPicker from './ReplyPicker.jsx';
 import { Icon, Tabs } from './ui.jsx';
 
 const drafts = new Map(); // conversation id -> { text, kind }, so switching chats does not lose it
@@ -16,6 +17,7 @@ export default function Composer({ id, limit, resolved, onSent }) {
   const { text, kind } = draft;
   const isNote = kind === 'note';
   const blocked = resolved && !isNote;
+  const left = limit - text.length; // below 0 only after a canned reply, typing stops at the limit
 
   useEffect(() => { drafts.set(id, draft); }, [draft]);
   // Ready to write at once. Not on a phone, where the keyboard would cover the messages.
@@ -29,10 +31,16 @@ export default function Composer({ id, limit, resolved, onSent }) {
     }
   }
 
+  /* A canned reply goes behind what is already in the box. It is not sent yet, so it can be changed. */
+  function insert(reply) {
+    setDraft({ kind, text: text.trim() ? `${text.trimEnd()} ${reply}` : reply });
+    box.current.focus();
+  }
+
   async function submit(event) {
     event?.preventDefault();
     const body = text.trim();
-    if (!body || busy || blocked) return;
+    if (!body || busy || blocked || left < 0) return;
     if (attempt.current?.body !== body || attempt.current?.kind !== kind) {
       attempt.current = { client_id: newId(), body, kind };
     }
@@ -59,10 +67,13 @@ export default function Composer({ id, limit, resolved, onSent }) {
         placeholder={blocked ? 'This chat is resolved. Reopen it to reply.' : isNote ? 'Write a note. Only your team can see it.' : 'Write a reply'}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
       />
+      {left < 0 && <small className="left error" role="alert">{-left} characters too long</small>}
+      {left >= 0 && left < 300 && <small className="left">{left} characters left</small>}
       <div className="composer-row">
         <Tabs items={{ message: 'Reply', note: 'Internal note' }} value={kind} onChange={(value) => setDraft({ text, kind: value })} />
-        <small className="only-wide">{limit - text.length < 300 ? `${limit - text.length} characters left` : 'Shift + Enter for a new line'}</small>
-        <button className="primary" disabled={blocked || busy || !text.trim()}>
+        <ReplyPicker disabled={blocked} onPick={insert} />
+        <small className="keys">Shift + Enter for a new line</small>
+        <button className="primary" disabled={blocked || busy || left < 0 || !text.trim()}>
           <Icon name={isNote ? 'lock' : 'send'} />{isNote ? 'Add note' : 'Send'}
         </button>
       </div>

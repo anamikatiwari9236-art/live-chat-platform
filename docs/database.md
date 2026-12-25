@@ -92,6 +92,11 @@ erDiagram
     uuid user_id PK, FK
     int read_seq
   }
+  canned_replies {
+    uuid id PK
+    string title UK
+    text body
+  }
   transcripts {
     uuid id PK
     uuid conversation_id FK
@@ -113,6 +118,7 @@ erDiagram
 | `messages (conversation_id, sender_type, client_id)` unique | A retried message stored twice |
 | `conversations (visitor_id)` unique where not resolved | Two active chats for one visitor |
 | `transcripts (conversation_id, resolution_no)` unique | Two transcripts for one resolution |
+| `canned_replies (title)` unique | Two canned replies that nobody can tell apart |
 | Check constraints on role, status, kind, type | Values the code does not know |
 
 ## Indexes
@@ -131,4 +137,5 @@ erDiagram
 - **Pre-chat answers are a snapshot** with label and type, so editing the form does not change old conversations.
 - **Unread counts are not stored.** Each staff member has a read position per conversation, and the count is the number of visitor messages after it.
 - **Roles are a column**, not a table: there are two fixed roles.
+- **Links for a new password have no table.** They are signed tokens that end when `token_version` changes, see decision 26.
 - **Deleting an agent** keeps their messages: `sender_id` becomes null and `sender_name` remains.

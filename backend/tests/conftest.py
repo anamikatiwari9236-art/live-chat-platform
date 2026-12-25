@@ -25,6 +25,7 @@ import psycopg  # noqa: E402
 import pytest  # noqa: E402
 import redis as redis_sync  # noqa: E402
 
+from app import worker  # noqa: E402
 from app.core.security import create_staff_token, hash_password  # noqa: E402
 from app.services.assignment import ASSIGNMENT_LOCK  # noqa: E402
 from tests.helpers import ADMIN_ID, ADMIN_PASSWORD, Api  # noqa: E402
@@ -112,3 +113,21 @@ async def api(servers, admin_hash, sql):
     async with httpx.AsyncClient(base_url=servers[0], timeout=20) as one, \
             httpx.AsyncClient(base_url=servers[1], timeout=20) as two:
         yield Api([one, two], servers, create_staff_token(ADMIN_ID, 0))
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    """Replaces the mail server. Set outbox.failures to make the next sends fail."""
+    class Outbox(list):
+        failures = 0
+
+    box = Outbox()
+
+    def deliver(email):
+        if box.failures:
+            box.failures -= 1
+            raise ConnectionRefusedError("mail server down")
+        box.append(email)
+
+    monkeypatch.setattr(worker, "deliver", deliver)
+    return box

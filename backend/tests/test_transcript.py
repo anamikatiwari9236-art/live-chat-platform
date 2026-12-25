@@ -12,24 +12,6 @@ from app import worker
 from app.services.transcripts import enqueue_transcript
 
 
-@pytest.fixture
-def outbox(monkeypatch):
-    """Replaces the mail server. Set outbox.failures to make the next sends fail."""
-    class Outbox(list):
-        failures = 0
-
-    box = Outbox()
-
-    def deliver(email):
-        if box.failures:
-            box.failures -= 1
-            raise ConnectionRefusedError("mail server down")
-        box.append(email)
-
-    monkeypatch.setattr(worker, "deliver", deliver)
-    return box
-
-
 async def resolved_chat(api, sql) -> str:
     """A resolved chat with an email address; returns the transcript id."""
     inbox = await api.inbox()

@@ -90,8 +90,9 @@ and do wait for it, so a chat cannot be handed to an agent who is being removed.
 | Visitor reads another visitor's chat | The signed token names the visitor; every query filters by it; a foreign id gives 404 |
 | Widget used on another website | The server compares `Origin` with the inbox allowlist for HTTP and WebSocket |
 | Password guessing | Argon2, lockout after 5 failures, limits per IP, same answer for unknown emails |
+| Misuse of "Forgot password?" | The link holds a signed token that works once, for 30 minutes, and never reaches a log. The answer is the same for unknown emails and takes the same time. One address gets at most 5 emails per hour |
 | Script injection | React escaping, `textContent` in the widget, Content-Security-Policy |
 | SQL injection | Queries are built with SQLAlchemy parameters only |
 | Broken input | Every field has a type and a maximum length, unknown fields are refused. Text that PostgreSQL cannot store (NUL, half an emoji) gets a 422 instead of an error 500. A refusal never repeats the value that was sent, which may be a password |
-| Stolen session | Tokens expire; changing a password or deactivating an agent ends their sessions and sockets |
+| Stolen session | Tokens expire; a new password or deactivating an agent ends their sessions and sockets |
 | Flooding | Redis limits per visitor and IP, frame limit per socket, bounded send queues |

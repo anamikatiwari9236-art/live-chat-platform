@@ -4,9 +4,10 @@ import { api, getToken, setToken, signedOut } from './api.js';
 import { Menu, ToastProvider, useToast } from './components/overlays.jsx';
 import { Avatar, Brand, Icon, Loading, Unread } from './components/ui.jsx';
 import Agents from './pages/Agents.jsx';
+import CannedReplies from './pages/CannedReplies.jsx';
 import Conversations from './pages/Conversations.jsx';
 import Inboxes from './pages/Inboxes.jsx';
-import Login from './pages/Login.jsx';
+import { ForgotPassword, Login, ResetPassword } from './pages/Login.jsx';
 import Overview from './pages/Overview.jsx';
 import Reports from './pages/Reports.jsx';
 import { SocketProvider, useSocket } from './socket.jsx';
@@ -17,6 +18,7 @@ const PAGES = [
   { path: '/conversations', label: 'Conversations', short: 'Chats', icon: 'chat' },
   { path: '/inboxes', label: 'Inboxes', icon: 'inbox', admin: true },
   { path: '/agents', label: 'Agents', icon: 'people', admin: true },
+  { path: '/canned-replies', label: 'Canned replies', short: 'Replies', icon: 'bolt', admin: true },
   { path: '/reports', label: 'Reports', icon: 'chart', admin: true },
 ];
 const STATUSES = { online: 'Online', busy: 'Busy', offline: 'Offline' };
@@ -25,6 +27,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(getToken()));
   const [notice, setNotice] = useState(''); // why the person is back at the sign-in page
+  const { pathname } = useLocation();
 
   useEffect(() => {
     const signOut = (event) => { setToken(null); setUser(null); setNotice(event.detail); };
@@ -33,6 +36,9 @@ export default function App() {
     return () => window.removeEventListener('signed-out', signOut);
   }, []);
 
+  // Also for someone who is signed in: the link in the email may open in any browser.
+  if (pathname === '/forgot-password') return <ForgotPassword />;
+  if (pathname === '/reset-password') return <ResetPassword />;
   if (loading) return <div className="app"><header className="sidebar"><Brand /></header><div className="content"><Loading /></div></div>;
   if (!user) return <Login notice={notice} onLogin={(result) => { setToken(result.access_token); setUser(result.user); }} />;
   return (
@@ -124,6 +130,7 @@ function Layout({ user, setUser }) {
           {isAdmin && <Route path="/overview" element={<Overview user={user} />} />}
           {isAdmin && <Route path="/inboxes/:id?" element={<Inboxes />} />}
           {isAdmin && <Route path="/agents" element={<Agents me={user} />} />}
+          {isAdmin && <Route path="/canned-replies" element={<CannedReplies limit={user.max_message_length} />} />}
           {isAdmin && <Route path="/reports" element={<Reports />} />}
           <Route path="*" element={<Navigate to={isAdmin ? '/overview' : '/conversations'} replace />} />
         </Routes>

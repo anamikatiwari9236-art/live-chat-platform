@@ -17,3 +17,5 @@ Taken from the assignment brief. "Where" names the module that owns the requirem
 | 11 | Load targets, instance kill, Redis restart, fairness 100 +/- 2 | `loadtest/`, results in `docs/load-test.md` |
 | 12 | Origin allowlist, visitor isolation, WS auth, XSS, rate limits, lockout, UUIDs | `api/deps.py`, `core/ratelimit.py`, widget |
 | + | Optional extra: reports page with chats per agent and first response time | `services/reports.py`, dashboard Reports page |
+| + | Optional extra: canned replies | `api/canned_replies.py`, dashboard Canned replies page and reply box |
+| + | Not in the brief: a forgotten password is replaced with a link by email | `api/auth.py`, `worker.py`, dashboard sign-in page |

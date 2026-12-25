@@ -44,7 +44,8 @@ async def test_forged_and_missing_tokens_are_rejected(api):
     ("GET", "/agents"), ("POST", "/agents"), ("PATCH", f"/agents/{NO_ID}"),
     ("DELETE", f"/agents/{NO_ID}"), ("GET", "/inboxes"), ("POST", "/inboxes"),
     ("PUT", f"/inboxes/{NO_ID}"), ("GET", f"/inboxes/{NO_ID}/prechat-form"),
-    ("PUT", f"/inboxes/{NO_ID}/prechat-form"), ("GET", "/reports"),
+    ("PUT", f"/inboxes/{NO_ID}/prechat-form"), ("GET", "/reports"), ("POST", "/canned-replies"),
+    ("PUT", f"/canned-replies/{NO_ID}"), ("DELETE", f"/canned-replies/{NO_ID}"),
 ])
 async def test_agent_gets_403_on_admin_endpoints(api, method, path):
     agent = await api.agent("Bob")

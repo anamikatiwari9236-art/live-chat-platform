@@ -6,7 +6,7 @@ from fastapi import FastAPI, Response
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import text
 
-from app.api import agents, auth, conversations, inboxes, reports, widget, ws
+from app.api import agents, auth, canned_replies, conversations, inboxes, reports, widget, ws
 from app.api.deps import Db
 from app.api.middleware import RequestLogMiddleware, WidgetCorsMiddleware
 from app.core.config import get_settings
@@ -42,7 +42,7 @@ app = FastAPI(title="Live Chat API", version="1.0.0", lifespan=lifespan,
 app.add_middleware(WidgetCorsMiddleware)
 app.add_middleware(RequestLogMiddleware)  # added last, so it is the outermost and sees everything
 app.add_exception_handler(RequestValidationError, invalid_input)
-for module in (auth, agents, inboxes, conversations, reports, widget):
+for module in (auth, agents, inboxes, conversations, canned_replies, reports, widget):
     app.include_router(module.router, prefix="/api")
 app.include_router(ws.router)
 
