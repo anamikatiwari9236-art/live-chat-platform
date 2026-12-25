@@ -131,6 +131,16 @@ async def test_the_email_is_tried_again_after_a_failure(api, outbox):
     assert len(outbox) == 1
 
 
+async def test_the_backend_can_send_the_link_without_a_worker(api, outbox, monkeypatch):
+    """On Vercel there is no Celery worker, and the person who asked waits meanwhile."""
+    monkeypatch.setattr(worker.celery_app.conf, "task_always_eager", True)
+    monkeypatch.setattr(ratelimit, "enforce", AsyncMock())
+    outbox.failures = 1
+    for emails in (0, 1):  # the first one fails and is not tried again at once
+        await forgot_password(ForgotPasswordIn(email="admin@test.dev"), "192.0.2.1")
+        assert len(outbox) == emails
+
+
 async def test_a_broken_queue_is_said_openly(monkeypatch):
     """For every address, so this does not tell who has an account either."""
     def broken(email):

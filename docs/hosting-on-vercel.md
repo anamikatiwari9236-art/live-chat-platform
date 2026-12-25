@@ -27,6 +27,9 @@ that people can look at the project without installing anything.
   answers the click on **Resolve**, because Vercel may stop a server that has nothing left to answer. This takes about as
   long as the mail server needs, up to 4 seconds in the tests. The visitor and the other agents see "resolved" at once. If
   the mail server refuses the email, the regular sweep tries again every 3 minutes, six times in total.
+- **Emails with a link for a new password** are sent the same way, before the answer. So the answer takes longer when the
+  address has an account. With `docker compose` nobody can see this difference, because the worker sends the email. If the
+  mail server refuses the email, the person has to ask again.
 - **A WebSocket lives for at most 5 minutes**, then Vercel closes it. The widget and the dashboard connect again by
   themselves and fetch what they missed, as they do after any lost connection. In a test of 6.5 minutes with 74 messages
   this took 0.4 seconds, and every message arrived once and in order.
@@ -51,6 +54,9 @@ vercel link --project live-chat-support-platform
 vercel deploy --prod
 ```
 
+If the change contains a new migration, run step 4 below before the deployment. It keeps all data and only adds what is
+missing.
+
 `vercel logs --since 15m` shows the log. Vercel keeps it for one hour.
 
 ## Set it up from zero
@@ -70,7 +76,7 @@ vercel deploy --prod
    | Variable | Value |
    |---|---|
    | `JWT_SECRET`, `VISITOR_TOKEN_SECRET` | Two different long random values |
-   | `PUBLIC_API_URL`, `PUBLIC_WIDGET_URL` | The address of the dashboard |
+   | `PUBLIC_API_URL`, `PUBLIC_WIDGET_URL` | The address of the dashboard. Links in emails use it too |
    | `PORT` | `8000`, the port of the container |
    | `CELERY_TASK_ALWAYS_EAGER` | `true`: Celery runs the email job inside the backend |
    | `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com` and `587`. Vercel blocks port 25. With an empty `SMTP_HOST` the app creates no transcripts |

@@ -133,5 +133,7 @@ def send_password_reset(self, email: str) -> str:
         deliver(build_email(user.email, "Choose a new password", lines, self.request.id))
     except (OSError, smtplib.SMTPException) as error:
         log.warning("Password link for %s not sent: %s", email, error)
+        if celery_app.conf.task_always_eager:  # nobody can wait here; the person asks again
+            return "not sent"
         raise self.retry(exc=error)
     return "sent"
