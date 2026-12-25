@@ -75,6 +75,7 @@ An assignment takes a PostgreSQL advisory lock that both instances share, so onl
 
 With no eligible agent the conversation keeps waiting. The queue is processed again when an agent comes online, a chat
 ends, access changes, and every 10 seconds as a safety net, for example when an instance stops right after step 1.
+An agent who comes online, resolves or transfers a chat gets the answer first, like the visitor in step 1.
 Assigning in batches matters because each commit has to reach the disk: one commit per chat while holding the lock was
 too slow for 20 chats per second. A process that finds the lock taken looks at the queue again 50 ms later. By then the
 other process has usually assigned its chats too. Transfers, status changes and access changes take the same lock first

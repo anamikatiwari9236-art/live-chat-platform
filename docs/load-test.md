@@ -60,6 +60,7 @@ In the order in which it was found:
 | Finding the next agent took 28 ms, because it counted the open chats of everybody online | It goes through the agents in turn and stops when it has enough: 0.6 ms |
 | A visitor message took several database round trips while its chat was locked | One SQL statement. A message now costs the backend half the processor time |
 | New visitors had to wait until an agent was chosen | They get their answer first, and the agent is chosen right after it |
+| Agents who came online waited until all waiting chats were assigned. While other tests ran on the same laptop, this took a minute and ended in an error | They get their answer first too. With such an overload, made on purpose: 0.9 instead of 8.7 seconds |
 | Python's garbage collector stopped everybody on a process for up to 0.3 seconds, about every ten seconds | It leaves out the 130,000 objects that the libraries create at the start |
 | The load generator wrote its log to a folder on Windows. The file bridge and the virus scanner took processor time from the server | The log stays in memory |
 

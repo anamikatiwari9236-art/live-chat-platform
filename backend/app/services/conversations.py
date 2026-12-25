@@ -88,7 +88,6 @@ async def transfer(db: AsyncSession, user: User, conversation_id: uuid.UUID,
         if note:
             rows.append(add_note(db, conversation, user, note))
     await events.conversation_updated(conversation, *rows)
-    await process_queue()  # the previous owner may have room again
     return conversation
 
 
@@ -118,7 +117,6 @@ async def set_status(db: AsyncSession, user: User, conversation_id: uuid.UUID,
     await events.visitor_status(conversation)
     if transcript:
         await enqueue_transcript(transcript.id)
-    await process_queue()
     return conversation
 
 

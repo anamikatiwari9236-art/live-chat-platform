@@ -2,7 +2,7 @@ import asyncio
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy import select, update
 
 from app.api.deps import CurrentUser, Db, client_ip
@@ -100,10 +100,10 @@ async def my_inboxes(user: CurrentUser, db: Db):
 
 
 @router.put("/me/availability", response_model=MeOut)
-async def set_availability(body: AvailabilityIn, user: CurrentUser, db: Db):
+async def set_availability(body: AvailabilityIn, user: CurrentUser, db: Db, after_answer: BackgroundTasks):
     user.availability = body.availability
     await db.commit()
     await events.access_changed(user.id)
     if body.availability == "online":
-        await process_queue()
+        after_answer.add_task(process_queue)
     return user

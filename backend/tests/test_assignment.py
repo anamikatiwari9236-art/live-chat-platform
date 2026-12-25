@@ -44,6 +44,7 @@ async def test_only_eligible_agents_are_chosen(api):
     await api.agent("Elsewhere", other)
     await api.agent("Offline", inbox, online=False)
     await api.availability(await api.agent("Busy", inbox), "busy")
+    await api.availability(api.admin, "online")  # admins never get chats automatically
     assert set(await owners(api, await start_many(api, inbox, 4))) == {"Eligible"}
 
 
@@ -92,6 +93,7 @@ async def test_queue_is_assigned_when_agents_come_online(api):
         api.call("PUT", "/me/availability", s.token, on=i, json={"availability": "online"}, expect=200)
         for i, s in enumerate((bob, cat))
     ))
+    await api.queue_processed()
     assert None not in await owners(api, chats)
     for chat in chats:
         assert [m["event_type"] for m in await api.timeline(chat.id)] == ["assigned"]
@@ -122,6 +124,18 @@ async def test_a_visitor_does_not_wait_for_the_assignment(api):
         assert await api.assignee(chat["id"]) is None
     await api.queue_processed()
     assert await api.assignee(chat["id"]) == "Bob"
+
+
+async def test_an_agent_who_comes_online_does_not_wait_for_the_assignment(api):
+    inbox = await api.inbox()
+    bob = await api.agent("Bob", inbox, online=False)
+    chat = await api.chat(inbox)
+    with psycopg.connect(DB_DSN) as slow_assignment:
+        slow_assignment.execute("SELECT pg_advisory_xact_lock(%s)", [ASSIGNMENT_LOCK])
+        await api.call("PUT", "/me/availability", bob.token, json={"availability": "online"}, expect=200)
+        assert await api.assignee(chat.id) is None
+    await api.queue_processed()
+    assert await api.assignee(chat.id) == "Bob"
 
 
 async def test_auto_assignment_can_be_turned_off_and_on(api):
