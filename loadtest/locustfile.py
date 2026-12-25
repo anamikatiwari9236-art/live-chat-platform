@@ -13,9 +13,8 @@ from pathlib import Path
 
 import gevent
 import websocket
-from locust import HttpUser, between, constant_throughput, events, task
+from locust import HttpUser, between, constant_throughput, events, stats, task
 from locust.runners import MasterRunner, WorkerRunner
-from locust.stats import StatsEntry
 
 import setup_data
 
@@ -72,12 +71,16 @@ def on_quitting(environment, **_):
     """Locust's own total also contains the WebSocket times, but the target is for REST alone."""
     if isinstance(environment.runner, WorkerRunner):
         return
-    rest = StatsEntry(environment.stats, "all REST requests", "")
+    rest = stats.StatsEntry(environment.stats, "all REST requests", "")
     for entry in environment.stats.entries.values():
         if entry.method != "WS":
             rest.extend(entry)
     rest_ms = [round(rest.get_response_time_percentile(p)) for p in (0.5, 0.95, 0.99)]
     (OUT / "run.json").write_text(json.dumps({"inbox_id": data["inbox_id"], "rest_ms": rest_ms}))
+    # Locust closes its result files while the task that writes them still runs, which often ends in an error.
+    # So this task may write once more, and then it sleeps longer than the program runs.
+    stats.CSV_STATS_INTERVAL_SEC = 60
+    gevent.sleep(1.5)
 
 
 class SocketUser(HttpUser):
