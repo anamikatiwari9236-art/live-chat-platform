@@ -118,7 +118,7 @@ Copy `.env.example` to `.env` to change anything. All values are optional.
 | `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_SECONDS` | 5, 300 | Lockout after failed logins |
 | `SESSIONS_PER_MINUTE_PER_IP` | 1500 | New widget sessions |
 | `MESSAGES_PER_10S_PER_VISITOR` | 20 | Visitor messages |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Mailpit | Outgoing email |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Mailpit | Outgoing email. With a user name, the mail server must offer STARTTLS and have a valid certificate |
 
 For a real deployment, set your own passwords, put TLS in front of Nginx and lower the two limits below.
 

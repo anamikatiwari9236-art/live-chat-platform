@@ -1,4 +1,7 @@
 import os
+import ssl
+from email.message import EmailMessage
+from unittest import mock
 
 import pytest
 import redis
@@ -76,3 +79,14 @@ async def test_no_transcript_without_an_email(api, sql):
     chat = await api.chat(await api.inbox())
     await api.set_status(api.admin, chat.id, "resolved", expect=200)
     assert sql("SELECT count(*) FROM transcripts") == [(0,)]
+
+
+def test_the_password_is_sent_only_after_checking_the_mail_server():
+    """Without a context, starttls() accepts any certificate, also one of an impostor."""
+    with mock.patch.object(worker.smtplib, "SMTP") as smtp, \
+            mock.patch.multiple(worker.settings, smtp_user="shop", smtp_password="secret"):
+        worker.deliver(EmailMessage())
+    server = smtp.return_value.__enter__.return_value
+    assert [name for name, _, _ in server.method_calls] == ["starttls", "login", "send_message"]
+    context = server.starttls.call_args.kwargs["context"]
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname

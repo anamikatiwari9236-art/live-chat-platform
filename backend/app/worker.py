@@ -1,6 +1,7 @@
 """Celery worker: emails a transcript when a conversation is resolved."""
 import logging
 import smtplib
+import ssl
 import uuid
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -49,7 +50,8 @@ def build_email(transcript: Transcript, conversation: Conversation, inbox_name: 
 def deliver(email: EmailMessage) -> None:
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
         if settings.smtp_user:
-            smtp.starttls()
+            # Without a context, Python accepts any certificate, also one of an impostor.
+            smtp.starttls(context=ssl.create_default_context())
             smtp.login(settings.smtp_user, settings.smtp_password)
         smtp.send_message(email)
 
