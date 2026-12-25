@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     login_lock_seconds: int = 300
     password_reset_minutes: int = 30  # how long the link in the email works
     password_emails_per_hour: int = 5  # for one address
-    sessions_per_minute_per_ip: int = 1500
+    sessions_per_minute_per_ip: int = 3000
     messages_per_10s_per_visitor: int = 20
 
     smtp_host: str = "mailpit"

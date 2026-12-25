@@ -63,6 +63,7 @@ In the order in which it was found:
 | Agents who came online waited until all waiting chats were assigned. While other tests ran on the same laptop, this took a minute and ended in an error | They get their answer first too. With such an overload, made on purpose: 0.9 instead of 8.7 seconds |
 | Python's garbage collector stopped everybody on a process for up to 0.3 seconds, about every ten seconds | It leaves out the 130,000 objects that the libraries create at the start |
 | The load generator wrote its log to a folder on Windows. The file bridge and the virus scanner took processor time from the server | The log stays in memory |
+| When 1,000 visitors connected within seconds from one address, 233 were refused. The limit was 1,500 new visitors a minute, and the load of the brief can reach 2,200 | The limit is 3,000 |
 
 The same load for 160 seconds, one version right after the other. "Before" is commit `43a3b11`, which already had the
 first three changes:

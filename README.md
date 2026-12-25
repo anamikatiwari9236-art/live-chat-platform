@@ -126,7 +126,7 @@ Copy `.env.example` to `.env` to change anything. All values are optional.
 | `LOGIN_PER_MINUTE_PER_IP` | 100 | Sign-ins and requests for a new password, together |
 | `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_SECONDS` | 5, 300 | Lockout after failed logins |
 | `PASSWORD_RESET_MINUTES`, `PASSWORD_EMAILS_PER_HOUR` | 30, 5 | How long a link for a new password works, and how many one address gets |
-| `SESSIONS_PER_MINUTE_PER_IP` | 1500 | New widget sessions |
+| `SESSIONS_PER_MINUTE_PER_IP` | 3000 | New widget sessions |
 | `MESSAGES_PER_10S_PER_VISITOR` | 20 | Visitor messages |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Mailpit | Outgoing email. With a user name, the mail server must offer STARTTLS and have a valid certificate |
 
