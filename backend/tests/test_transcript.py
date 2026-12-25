@@ -1,6 +1,7 @@
 import os
 import ssl
 from email.message import EmailMessage
+from email.utils import parsedate_to_datetime
 from unittest import mock
 
 import pytest
@@ -55,6 +56,7 @@ async def test_transcript_is_sent_once_without_internal_notes(api, sql, outbox):
     assert len(outbox) == 1
     text = outbox[0].get_content()
     assert outbox[0]["To"] == "v@test.dev" and "Your order shipped" in text
+    assert parsedate_to_datetime(outbox[0]["Date"])
     assert "difficult customer" not in text and "resolved the conversation" not in text
 
 

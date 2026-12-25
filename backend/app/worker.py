@@ -42,6 +42,7 @@ def build_email(transcript: Transcript, conversation: Conversation, inbox_name: 
     email["Subject"] = " ".join(f"Your conversation with {inbox_name}".split())
     email["From"] = settings.smtp_from
     email["To"] = transcript.to_email
+    email["Date"] = datetime.now(timezone.utc)
     email["Message-ID"] = f"<{transcript.id}@livechat>"  # the same for every attempt
     email.set_content("\n".join(lines))
     return email
