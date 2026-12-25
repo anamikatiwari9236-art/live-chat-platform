@@ -1,4 +1,4 @@
-"""Password hashing and the two kinds of signed token (staff and visitor)."""
+"""Password hashing and the three kinds of signed token (staff, password reset and visitor)."""
 import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -63,6 +63,20 @@ def create_staff_token(user_id: uuid.UUID, token_version: int) -> str:
 
 def read_staff_token(token: str) -> dict | None:
     return _decode(token, get_settings().jwt_secret, "staff")
+
+
+def create_reset_token(email: str, token_version: int) -> str:
+    """Goes into the link of a "forgot password" email. It proves that its holder can read that
+    mailbox. A new password raises the version, so every link works at most once."""
+    s = get_settings()
+    return _encode(
+        {"sub": email, "ver": token_version, "aud": "password-reset"},
+        s.jwt_secret, timedelta(minutes=s.password_reset_minutes),
+    )
+
+
+def read_reset_token(token: str) -> dict | None:
+    return _decode(token, get_settings().jwt_secret, "password-reset")
 
 
 def create_visitor_token(visitor_id: uuid.UUID, inbox_id: uuid.UUID) -> str:

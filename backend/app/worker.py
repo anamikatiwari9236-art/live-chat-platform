@@ -1,4 +1,4 @@
-"""Celery worker: emails a transcript when a conversation is resolved."""
+"""Celery worker: emails a transcript when a conversation is resolved, and links for a new password."""
 import logging
 import smtplib
 import ssl
@@ -12,7 +12,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import Conversation, Inbox, Message, Transcript
+from app.core.security import create_reset_token
+from app.models import Conversation, Inbox, Message, Transcript, User
 
 log = logging.getLogger(__name__)
 settings = get_settings()
@@ -32,20 +33,23 @@ def _engine():
     return create_engine(settings.database_url, pool_pre_ping=True, pool_size=2, hide_parameters=True)
 
 
-def build_email(transcript: Transcript, conversation: Conversation, inbox_name: str,
-                messages: list[Message]) -> EmailMessage:
+def build_email(to: str, subject: str, lines: list[str], message_id: uuid.UUID | str) -> EmailMessage:
+    email = EmailMessage()
+    # Collapse whitespace: a line break in a header value is not allowed.
+    email["Subject"] = " ".join(subject.split())
+    email["From"] = settings.smtp_from
+    email["To"] = to
+    email["Date"] = datetime.now(timezone.utc)
+    email["Message-ID"] = f"<{message_id}@livechat>"  # the same for every attempt
+    email.set_content("\n".join(lines))
+    return email
+
+
+def transcript_email(transcript: Transcript, inbox_name: str, messages: list[Message]) -> EmailMessage:
     lines = [f"Here is a copy of your conversation with {inbox_name}.", ""]
     for m in messages:
         lines.append(f"[{m.created_at:%Y-%m-%d %H:%M} UTC] {m.sender_name or 'Support'}: {m.body}")
-    email = EmailMessage()
-    # Collapse whitespace: a line break in a header value is not allowed.
-    email["Subject"] = " ".join(f"Your conversation with {inbox_name}".split())
-    email["From"] = settings.smtp_from
-    email["To"] = transcript.to_email
-    email["Date"] = datetime.now(timezone.utc)
-    email["Message-ID"] = f"<{transcript.id}@livechat>"  # the same for every attempt
-    email.set_content("\n".join(lines))
-    return email
+    return build_email(transcript.to_email, f"Your conversation with {inbox_name}", lines, transcript.id)
 
 
 def deliver(email: EmailMessage) -> None:
@@ -82,7 +86,7 @@ def send_transcript(self, transcript_id: str) -> str:
         ))
         transcript.attempts += 1
         try:
-            deliver(build_email(transcript, conversation, inbox.name, messages))
+            deliver(transcript_email(transcript, inbox.name, messages))
         except (OSError, smtplib.SMTPException) as error:
             transcript.last_error = str(error)[:500]
             attempts = transcript.attempts
@@ -98,3 +102,32 @@ def send_transcript(self, transcript_id: str) -> str:
         transcript.last_error = ""
         db.commit()
         return "sent"
+
+
+@celery_app.task(bind=True, max_retries=3, default_retry_delay=10)
+def send_password_reset(self, email: str) -> str:
+    """Email a link for choosing a new password, if the address has an active account.
+
+    Unlike a transcript, the job is not stored first: if it gets lost, the person asks again.
+    """
+    with Session(_engine()) as db:
+        user = db.scalar(select(User).where(User.email == email, User.is_active))
+    if user is None:
+        log.info("No password link for %s: no active account", email)
+        return "no account"
+    # The address comes from the settings. The one in the request could be forged, and the link
+    # would then lead to a stranger. What follows the # is never sent to a server or logged.
+    link = f"{settings.public_api_url}/reset-password#{create_reset_token(user.email, user.token_version)}"
+    lines = [
+        f"Hello {user.name},", "",
+        "Someone asked for a new password for your Live Chat account. To choose one, open this link:", "",
+        link, "",
+        f"It works once, for {settings.password_reset_minutes} minutes.",
+        "If it was not you, ignore this email. Your password stays the same.",
+    ]
+    try:
+        deliver(build_email(user.email, "Choose a new password", lines, self.request.id))
+    except (OSError, smtplib.SMTPException) as error:
+        log.warning("Password link for %s not sent: %s", email, error)
+        raise self.retry(exc=error)
+    return "sent"

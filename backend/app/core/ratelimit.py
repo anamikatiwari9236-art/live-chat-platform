@@ -36,9 +36,10 @@ async def allow(name: str, who: str, limit: int, window: int) -> bool:
     return count <= limit
 
 
-async def enforce(name: str, who: str, limit: int, window: int) -> None:
+async def enforce(name: str, who: str, limit: int, window: int,
+                  message: str = "Too many requests, please slow down") -> None:
     if not await allow(name, who, limit, window):
-        raise HTTPException(429, "Too many requests, please slow down", {"Retry-After": str(window)})
+        raise HTTPException(429, message, {"Retry-After": str(window)})
 
 
 def _failure_keys(email: str, ip: str) -> dict[str, int]:

@@ -77,6 +77,15 @@ class LoginIn(Body):
     password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
 
 
+class ForgotPasswordIn(Body):
+    email: Email
+
+
+class ResetPasswordIn(Body):
+    token: Annotated[str, StringConstraints(max_length=1000)]  # from the link in the email
+    password: Password
+
+
 class UserOut(Out):
     id: uuid.UUID
     email: str
