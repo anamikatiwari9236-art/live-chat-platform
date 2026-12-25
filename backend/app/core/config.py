@@ -1,19 +1,24 @@
 """Application settings. Every value can be set through an environment variable."""
+import re
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings
 
 SECRETS_DIR = Path("/run/app-secrets")
 
 
 class Settings(BaseSettings):
-    database_url: str = "postgresql+psycopg://livechat:livechat@postgres:5432/livechat"
+    # Neon hands out two addresses. The direct one keeps prepared statements; we have our own pool.
+    database_url: str = Field("postgresql+psycopg://livechat:livechat@postgres:5432/livechat",
+                              validation_alias=AliasChoices("DATABASE_URL_UNPOOLED", "DATABASE_URL"))
     redis_url: str = "redis://redis:6379/0"
     event_channel: str = "livechat:events"
     celery_broker_url: str = "redis://redis:6379/1"
     # Per process. PostgreSQL allows 200: 2 instances x 2 processes x 15 = 60.
     db_pool_size: int = 15
+    db_pool_recycle: int = 1800  # seconds; a hosted database may close idle connections earlier
     instance_name: str = "backend"
     log_level: str = "INFO"  # DEBUG also shows the way of every message through the system
 
@@ -42,12 +47,18 @@ class Settings(BaseSettings):
     sessions_per_minute_per_ip: int = 1500
     messages_per_10s_per_visitor: int = 20
 
-    smtp_host: str = "mailpit"
+    smtp_host: str = "mailpit"  # empty: no transcript emails
     smtp_port: int = 1025
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "support@example.com"
     transcript_max_attempts: int = 6
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg(cls, url: str) -> str:
+        """Hosting providers hand out addresses that start with postgres:// or postgresql://."""
+        return re.sub(r"^postgres(ql)?://", "postgresql+psycopg://", url)
 
 
 @lru_cache

@@ -120,7 +120,7 @@ export default function ConversationView({ id, user, back }) {
 
   const { assignee, status, visitor_name: name, visitor_email: email } = conversation;
   const setStatus = (next, done) => change(() => api('PUT', `/conversations/${id}/status`, { status: next }), done);
-  const resolve = () => setStatus('resolved', email ? `Chat resolved. The transcript goes to ${email}` : 'Chat resolved');
+  const resolve = () => setStatus('resolved', email && user.sends_transcripts ? `Chat resolved. The transcript goes to ${email}` : 'Chat resolved');
   const isResolved = status === 'resolved';
   const pending = status === 'pending'
     ? { label: 'Mark open', icon: 'chat', onSelect: () => setStatus('open', 'Chat is open again') }

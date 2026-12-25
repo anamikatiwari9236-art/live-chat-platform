@@ -13,7 +13,7 @@ engine = create_async_engine(
     max_overflow=0,
     # No "pre-ping": it would add a round trip to every transaction. After a PostgreSQL restart the
     # first query fails once, and SQLAlchemy then replaces every connection in the pool.
-    pool_recycle=1800,
+    pool_recycle=get_settings().db_pool_recycle,
     hide_parameters=True,  # or a failed statement would put message texts into the log
 )
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)

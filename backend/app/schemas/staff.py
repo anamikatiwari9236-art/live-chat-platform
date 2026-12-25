@@ -81,8 +81,9 @@ class UserOut(Out):
 
 
 class MeOut(UserOut):
-    """The signed-in user, plus the limit for the reply box."""
+    """The signed-in user, plus what the dashboard has to know about this installation."""
     max_message_length: int = Field(default_factory=lambda: get_settings().max_message_length)
+    sends_transcripts: bool = Field(default_factory=lambda: bool(get_settings().smtp_host))
 
 
 class LoginOut(BaseModel):

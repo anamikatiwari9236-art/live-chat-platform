@@ -1,15 +1,18 @@
 """Conversation lifecycle: start, transfer, change status, mark read."""
 import uuid
 
+from redis.exceptions import RedisError
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.config import get_settings
 from app.core.db import AutocommitSession
 from app.core.errors import bad_request, conflict, not_found
 from app.models import Conversation, Inbox, Transcript, User, Visitor
 from app.realtime import events
+from app.realtime.background import expire_presence
 from app.services import reads
 from app.services.access import can_access
 from app.services.assignment import assignment_lock, process_queue
@@ -55,6 +58,11 @@ async def find_agent(conversation_id: uuid.UUID) -> None:
     Runs after the visitor has got their answer, which does not depend on it. If this process
     stops before that, the next regular look at the queue finds the conversation.
     """
+    try:
+        # On Vercel nothing runs while nobody is connected. Agents may have left without being noticed.
+        await expire_presence()
+    except RedisError:
+        pass
     if conversation_id in await process_queue():
         return
     async with AutocommitSession() as db:
@@ -102,7 +110,7 @@ async def set_status(db: AsyncSession, user: User, conversation_id: uuid.UUID,
         if status == "resolved":
             conversation.resolution_no += 1
             event = add_event(db, conversation, "resolved", f"{user.name} resolved the conversation", user)
-            if conversation.visitor_email:
+            if conversation.visitor_email and get_settings().smtp_host:
                 transcript = Transcript(
                     id=uuid.uuid4(), conversation_id=conversation.id, to_email=conversation.visitor_email,
                     resolution_no=conversation.resolution_no, up_to_seq=conversation.last_seq,
