@@ -84,6 +84,10 @@ async def send_as_visitor(db: AsyncSession, visitor_id: uuid.UUID, conversation_
 
 async def send_as_staff(db: AsyncSession, user: User, conversation_id: uuid.UUID, body: str,
                         client_id: uuid.UUID, kind: str) -> Message:
+    """Store a reply or an internal note, then announce it. A retry returns the row already stored.
+
+    Everybody with access to the inbox may reply. When another person takes over, the timeline says so.
+    """
     conversation = await get_for_staff(db, user, conversation_id, lock=True)
     message = await _find_sent(db, conversation_id, "staff", client_id)
     new_rows = []

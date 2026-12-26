@@ -93,6 +93,11 @@ async def transfer(db: AsyncSession, user: User, conversation_id: uuid.UUID,
 
 async def set_status(db: AsyncSession, user: User, conversation_id: uuid.UUID,
                      status: str) -> Conversation:
+    """Mark the conversation open, pending or resolved. Setting the same status again does nothing.
+
+    Resolving also emails the transcript, if the visitor gave an address. A resolved conversation
+    cannot be reopened while the visitor has a newer active one.
+    """
     transcript = None
     async with assignment_lock(db):
         conversation = await get_for_staff(db, user, conversation_id, lock=True)

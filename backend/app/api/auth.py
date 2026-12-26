@@ -1,3 +1,4 @@
+"""Sign-in, password reset, and what signed-in people see and set about themselves."""
 import asyncio
 import logging
 from typing import Annotated
