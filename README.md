@@ -5,6 +5,9 @@ agents, who receive conversations by round robin and work in a shared dashboard.
 
 Python 3.12, FastAPI, SQLAlchemy 2, PostgreSQL, Redis, Celery, React, plain JavaScript widget, Nginx, Docker Compose.
 
+**[Demo video](https://drive.google.com/file/d/18Fps6QQlOKEAGnk0-D-gp37lNUtjkbLu/view?usp=sharing)** (9 minutes): admin setup, the widget
+on the demo website, a live chat, round robin, a transfer and the load test.
+
 ## Start
 
 You need Docker with Compose. From a fresh clone:
