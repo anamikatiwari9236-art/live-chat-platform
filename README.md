@@ -24,7 +24,7 @@ signing keys and creates the admin account.
 | API documentation (OpenAPI) | http://localhost:8088/api/docs |
 | Mailpit, shows all emails that the app sends | http://localhost:8025 |
 
-**Seeded admin:** `admin@example.com` / `ChangeMe-Admin-1`. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before the first
+**Seeded admin:** `admin@yopmail.com` / `Admin@1234567`. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before the first
 start to use something else. They only count while there is no admin yet.
 
 **Another admin:** sign in and choose **Agents → New agent** with the role **Admin**.
@@ -130,7 +130,7 @@ Copy `.env.example` to `.env` to change anything. All values are optional.
 | `MESSAGES_PER_10S_PER_VISITOR` | 20 | Visitor messages |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Mailpit | Outgoing email. With a user name, the mail server must offer STARTTLS and have a valid certificate |
 
-For a real deployment, set your own passwords, put TLS in front of Nginx and lower the two limits below.
+For a real deployment, set your own admin email address and passwords, put TLS in front of Nginx and lower the two limits below.
 
 ## Assumptions
 

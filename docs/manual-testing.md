@@ -15,7 +15,7 @@ To act as a second visitor, open the demo website in a private window.
 
 ## 1. Set up
 
-1. Sign in as `admin@example.com` / `ChangeMe-Admin-1`.
+1. Sign in as `admin@yopmail.com` / `Admin@1234567`.
 2. **Agents → New agent**: create Asha, Ben and Chen, each with access to "Demo website".
 3. **Inboxes → New inbox**: create a second inbox, "Shop B", with website and allowed origin `https://shop-b.example`.
 4. Sign in as each agent in a new tab. Set the status (bottom left) to **Online** for Asha.

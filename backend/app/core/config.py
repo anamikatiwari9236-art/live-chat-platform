@@ -23,8 +23,8 @@ class Settings(BaseSettings):
     access_token_minutes: int = 480
     visitor_token_days: int = 30
 
-    admin_email: str = "admin@example.com"
-    admin_password: str = "ChangeMe-Admin-1"
+    admin_email: str = "admin@yopmail.com"
+    admin_password: str = "Admin@1234567"
     admin_name: str = "Admin"
 
     public_api_url: str = "http://localhost:8088"
